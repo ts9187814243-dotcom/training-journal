@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import {rateLimit} from 'express-rate-limit';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -20,9 +20,21 @@ app.use((req,res,next)=>{
  if(req.method==='OPTIONS')return res.sendStatus(204);
  next();
 });
-app.use(helmet({contentSecurityPolicy:{directives:{defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],fontSrc:["'self'",'https://fonts.gstatic.com','data:'],imgSrc:["'self'",'data:'],connectSrc:["'self'"],objectSrc:["'none'"],baseUri:["'self'"],frameAncestors:["'none'"]}}}));
+app.use(helmet({
+ contentSecurityPolicy:{directives:{
+  defaultSrc:["'self'"],
+  scriptSrc:["'self'",'https://esm.sh',"'wasm-unsafe-eval'"],
+  styleSrc:["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],
+  fontSrc:["'self'",'https://fonts.gstatic.com','data:'],
+  imgSrc:["'self'",'data:','blob:'],
+  workerSrc:["'self'",'blob:'],
+  connectSrc:["'self'",'https://wxpvlphfblxvijwrwtjm.supabase.co','https://cdn.jsdelivr.net','https://training-journal-api.ts9187814243.workers.dev'],
+  objectSrc:["'none'"],baseUri:["'self'"],frameAncestors:["'none'"],
+  upgradeInsecureRequests:process.env.NODE_ENV==='production'?[]:null
+ }}
+}));
 app.use(express.json({limit:'64kb'}));
-app.use('/api/',rateLimit({windowMs:60000,limit:20,standardHeaders:'draft-8',legacyHeaders:false,message:{error:'Слишком много запросов. Подождите минуту и попробуйте снова.'}}));
+app.use('/api/coach',rateLimit({windowMs:60000,limit:20,standardHeaders:'draft-8',legacyHeaders:false,message:{error:'Слишком много запросов. Подождите минуту и попробуйте снова.'}}));
 
 const GROQ_KEY=process.env.GROQ_API_KEY||'';
 const GROQ_MODEL=process.env.GROQ_MODEL||'openai/gpt-oss-120b';
@@ -60,5 +72,9 @@ app.post('/api/coach',async(req,res)=>{
  res.status(status).json({error:'Не удалось получить ответ от ИИ-тренера. '+messageError+'. Проверьте API-ключи и лимиты.'});
 });
 app.use(express.static(path.join(__dirname,'public')));
-app.get('*',(_req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
-app.listen(port,()=>console.log('Training Journal listening on port '+port));
+app.use('/api',(_req,res)=>res.status(404).json({error:'Неизвестный маршрут API'}));
+app.get('/{*path}',(req,res,next)=>{
+ if(path.extname(req.path)||!req.accepts('html'))return next();
+ res.sendFile(path.join(__dirname,'public','index.html'));
+});
+export const server=app.listen(port,()=>console.log('Training Journal listening on port '+server.address().port));

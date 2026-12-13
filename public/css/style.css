@@ -825,3 +825,86 @@ nav button[aria-current="true"] span:first-child{background:rgba(85,216,213,.14)
 .calendar-key{margin-top:14px;font-size:11px}
 .calendar-scale{width:40px;height:10px;border-radius:3px;background:linear-gradient(90deg,rgba(38,192,174,.18),rgba(38,192,174,.6))}
 .calendar-plan-key{width:12px;height:12px;border:2px dashed #aa8ced;border-radius:4px}
+
+/* Weekly overview and shortcuts */
+.dashboard,.progress-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+.dashboard section,.progress-layout section{min-width:0}
+.week-banner{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+ margin:14px 0 12px;padding:22px;border-radius:22px;overflow:hidden;
+ color:#f2ffff;background:linear-gradient(100deg,#052129ee,#07313970),url('/images/mountain-bg-hq.jpg') center 53%/cover;
+}
+.week-banner span,.week-banner small{font-size:13px;font-weight:600;color:#d4efee}
+.week-banner h2{margin:5px 0 10px;color:white;font-size:clamp(20px,4vw,27px);letter-spacing:-.04em}
+.week-ring{
+ display:grid;place-items:center;flex:none;width:84px;aspect-ratio:1;border-radius:50%;
+ background:conic-gradient(#63eee2 var(--fill),#ffffff36 0);font-variant-numeric:tabular-nums;
+}
+.week-ring div{width:calc(100% - 12px);aspect-ratio:1;border-radius:50%;background:#09282edb;display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;color:#b5dbdc}
+.week-ring b{font-size:26px;color:white}
+.week-overview .day{border-radius:16px;min-height:60px}
+.week-overview .day.scheduled{border:1px dashed #b794ee}
+.week-overview .day.on.has::after{background:#062528}
+.week-overview .day:not(.on){background:var(--soft)}
+.quick-log,.new-plan{width:100%;min-height:46px}
+.new-plan::before{content:'+';font-size:18px;margin-right:8px}
+.draft-caption{font-size:14px;margin:6px 0 12px;color:var(--mut)}
+.next-workout,.program-tile{
+ display:flex;align-items:center;gap:12px;text-align:left;background:var(--tint);
+ border:1px solid var(--glass-border);border-radius:17px;padding:12px;width:100%;
+ font:inherit;color:var(--ink);cursor:pointer;min-width:0;
+}
+.next-workout{margin:10px 0;justify-content:space-between}
+.next-workout span,.program-tile small{color:var(--mut);font-size:13px;flex-shrink:0}
+.next-workout strong{flex:1}
+.next-workout span:last-child{color:var(--acc);font-weight:700}
+.next-workout:hover,.program-tile:hover{border-color:var(--acc)}
+.section-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.text-action{padding:10px 0 10px 10px;background:none;border:0;color:var(--acc);font:inherit;font-weight:650;cursor:pointer}
+.program-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.program-tile{display:grid;grid-template-columns:52px minmax(0,1fr);column-gap:10px;row-gap:2px;padding:9px;font-size:14px}
+.program-tile .th{grid-row:1/3;width:52px;height:54px;border:0;border-radius:11px;overflow:hidden}
+.program-tile strong{align-self:end}
+.program-tile small{align-self:start}
+.program-tile img{object-fit:cover}
+.session-editor .workout-date-picker{margin-top:10px}
+.session-editor textarea{min-height:80px;resize:vertical}
+.session-editor label.fl{margin-top:18px}
+.workout-note{white-space:pre-wrap;color:var(--ink)}
+#v h2,#v h3,#v strong,.workout-note,.history-workout-summary h4,.draft-caption,.chip{overflow-wrap:anywhere}
+.history-workout-stats button.b{padding:8px 11px;font-size:13px}
+#storage-alert:not(:empty){padding:12px;background:#752830;color:white;border-radius:14px}
+html{scroll-padding-bottom:110px}
+:root[data-theme="light"] header{background:transparent}
+:root[data-theme="light"] h1,:root[data-theme="light"] h1 i,:root[data-theme="light"] nav button[aria-current="true"],:root[data-theme="light"] .stat b{color:#076669}
+:root[data-theme="light"] #v :is(input,textarea,select,.select-trigger),:root[data-theme="light"] .history-day-details.is-open,:root[data-theme="light"] .confirm-dialog,:root[data-theme="light"] .progress-exercise-dialog{background:var(--surf);color:var(--ink)}
+:root[data-theme="light"] .history-day-details.is-open .history-day-title{background:var(--surf)}
+:root[data-theme="light"] .history-calendar-day.selected:not(.planned):not(.has-workout){color:white}
+@media(max-width:380px){
+ .week-banner{padding:16px}
+ .week-ring{width:70px}
+ .program-tile{grid-template-columns:1fr;padding:10px}
+ .program-tile .th{grid-row:auto;width:100%;height:78px;background:white;margin-bottom:4px}
+ .program-tile .th img{object-fit:contain}
+ .section-title h2{font-size:19px}
+}
+@media(min-width:960px){
+ .dashboard,.progress-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px}
+ .dashboard .saved-plans{grid-column:2;grid-row:1/3}
+ .dashboard .programs{grid-column:1}
+ .week-banner{margin-top:24px;padding:26px}
+ .progress-layout{grid-template-columns:minmax(350px,2fr) minmax(0,3fr)}
+ .progress-overview{grid-column:2;grid-row:1}
+ .progress-analysis{grid-column:1;grid-row:1}
+}
+@media(prefers-reduced-motion:reduce){#v.in>div>*{animation:none}}
+.progress-analysis .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.progress-analysis .stat b{font-size:clamp(18px,5vw,23px);margin-top:5px}
+.progress-analysis .stat{padding:14px}
+.atlas-status{padding:26px;text-align:center;color:var(--mut);font-size:14px}
+@media(min-width:960px){
+ .dashboard:not(:has(.saved-plans .card)) .week-overview{grid-row:1/3}
+ .dashboard:not(:has(.saved-plans .card)) .saved-plans{grid-row:1}
+ .dashboard:not(:has(.saved-plans .card)) .programs{grid-column:2;grid-row:2}
+ .progress-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
