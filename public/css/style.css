@@ -796,3 +796,32 @@ nav button[aria-current="true"] span:first-child{background:rgba(85,216,213,.14)
 .muscle-compare-card>.mut{margin:9px 0 0;font-size:11px}
 .muscle-compare-panel>.muscle-footnote{margin:14px 0 0}
 @media(max-width:600px){.muscle-compare-panel{padding:14px;margin:16px 0}.muscle-compare-results{grid-template-columns:1fr}.muscle-compare-card{padding:13px}}
+
+/* Training history, goals and scheduled workouts */
+.calendar-summary{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:5px;margin-bottom:10px}
+.calendar-summary div{display:grid;gap:4px;padding:10px 3px;text-align:center;border-radius:12px;background:var(--tint)}
+.calendar-summary b{font-size:clamp(13px,3vw,17px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.calendar-summary span,.calendar-key,.calendar-week{font-size:12px;color:var(--mut)}
+.calendar-week,.calendar-key,.calendar-key span,.calendar-week label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.calendar-week,.calendar-key{justify-content:space-between}
+.calendar-week{padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--glass-border)}
+.calendar-week strong,.calendar-record{color:var(--acc)}
+.calendar-week select,.calendar-actions select{appearance:auto;background:var(--surf);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;width:auto}
+.calendar-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+.calendar-actions strong,.calendar-actions select{width:100%;overflow-wrap:anywhere}
+.calendar-actions button.b,.history-calendar-heading button.b{padding:9px 13px;font-size:13px}
+.history-calendar-day{position:relative}
+.history-calendar-day.load-1{background:rgba(38,192,174,.18)}
+.history-calendar-day.load-2{background:rgba(38,192,174,.36)}
+.history-calendar-day.load-3{background:rgba(38,192,174,.6)}
+.history-calendar-day.has-workout{color:var(--ink)}
+.history-calendar-day.planned{border:2px dashed #aa8ced}
+.history-calendar-day.planned:not(.has-workout){background:rgba(162,122,243,.14)}
+.history-calendar-day[aria-current=date] span:first-child{text-decoration:underline;text-underline-offset:3px}
+.history-calendar-day.selected{outline:2px solid var(--acc);outline-offset:-1px}
+.history-calendar-day.selected:not(.planned):not(.has-workout){color:#062326}
+.history-calendar-day.selected.planned{color:var(--ink)}
+.calendar-trophy{position:absolute;top:2px;right:2px;font-size:10px}
+.calendar-key{margin-top:14px;font-size:11px}
+.calendar-scale{width:40px;height:10px;border-radius:3px;background:linear-gradient(90deg,rgba(38,192,174,.18),rgba(38,192,174,.6))}
+.calendar-plan-key{width:12px;height:12px;border:2px dashed #aa8ced;border-radius:4px}
