@@ -127,21 +127,34 @@ const SHELL_WORDS={
 };
 Object.keys(SHELL_WORDS).forEach(k=>Object.assign(WORDS[k]||(WORDS[k]={}),SHELL_WORDS[k]));
 const tr=t=>(WORDS[S.settings.language]||{})[t]||t;
+function translateTextNode(node,dict){
+ const raw=node.nodeValue;
+ const key=raw.trim();
+ if(!key||!Object.hasOwn(dict,key))return;
+ const translated=dict[key];
+ // Writing unchanged text still triggers the translation observer.
+ if(translated!==key)node.nodeValue=raw.replace(key,()=>translated);
+}
 const translateDomText=(root=document.body)=>{
  const dict=WORDS[S.settings.language]||{};
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
- const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
- nodes.forEach(node=>{const raw=node.nodeValue;if(!raw||!raw.trim())return;const lead=raw.match(/^\\s*/)?.[0]||'',tail=raw.match(/\\s*$/)?.[0]||'',key=raw.trim();if(dict[key])node.nodeValue=lead+dict[key]+tail});
- root.querySelectorAll?.('[placeholder],[title],[aria-label]').forEach(el=>['placeholder','title','aria-label'].forEach(attr=>{const value=el.getAttribute(attr);if(value&&dict[value])el.setAttribute(attr,dict[value])}));
+ while(walker.nextNode())translateTextNode(walker.currentNode,dict);
+ root.querySelectorAll?.('[placeholder],[title],[aria-label]').forEach(el=>['placeholder','title','aria-label'].forEach(attr=>{const value=el.getAttribute(attr);if(value&&Object.hasOwn(dict,value)&&dict[value]!==value)el.setAttribute(attr,dict[value])}));
 };
 let translationObserver=null;
 const observeTranslations=()=>{
  if(translationObserver)translationObserver.disconnect();
  translateDomText(document.body);
- translationObserver=new MutationObserver(records=>records.forEach(record=>{
-  if(record.type==='characterData'){const n=record.target;if(n.nodeValue){const key=n.nodeValue.trim(),translated=(WORDS[S.settings.language]||{})[key];if(translated)n.nodeValue=n.nodeValue.replace(key,translated)}}
-  record.addedNodes?.forEach(node=>{if(node.nodeType===Node.TEXT_NODE){const key=node.nodeValue.trim(),translated=(WORDS[S.settings.language]||{})[key];if(translated)node.nodeValue=node.nodeValue.replace(key,translated)}else if(node.nodeType===Node.ELEMENT_NODE)translateDomText(node)});
- }));
+ translationObserver=new MutationObserver(records=>{
+  const dict=WORDS[S.settings.language]||{};
+  records.forEach(record=>{
+   if(record.type==='characterData')translateTextNode(record.target,dict);
+   record.addedNodes.forEach(node=>{
+    if(node.nodeType===Node.TEXT_NODE)translateTextNode(node,dict);
+    else if(node.nodeType===Node.ELEMENT_NODE)translateDomText(node);
+   });
+  });
+ });
  translationObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
 };
 
