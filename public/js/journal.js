@@ -18,22 +18,60 @@ export function setWeight(set, units) {
   return set.w ? weightValue(set.w, units) : '';
 }
 
-export function sessionEntries(entries) {
+export function elapsedMs(timer, now = Date.now()) {
+  const running = timer.since == null ? 0 : Math.max(0, now - timer.since);
+  return timer.elapsed + running;
+}
+
+export function clockText(seconds) {
+  const pad = number => String(number).padStart(2, '0');
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  return (hours ? hours + ':' : '') + pad(minutes) + ':' + pad(seconds % 60);
+}
+
+function parseSet(set) {
+  const w = set.input === undefined ? Number(set.w || 0) : kilograms(set.input, set.units);
+  const r = Number(set.r);
+  if (!w && !String(set.r).trim() && Number.isFinite(w)) return null;
+  const valid = Number.isFinite(w) && w >= 0 && Number.isSafeInteger(r) && r > 0;
+  return { w, r, valid };
+}
+
+export function workoutStats(entries, completedOnly = false) {
+  const stats = { total: 0, sets: 0, reps: 0, volume: 0 };
+  for (const entry of entries) {
+    stats.total += entry.sets.length;
+    for (const set of entry.sets) {
+      if (completedOnly && !set.done) continue;
+      const parsed = parseSet(set);
+      if (!parsed?.valid) continue;
+      stats.sets++;
+      stats.reps += parsed.r;
+      stats.volume += parsed.w * parsed.r;
+    }
+  }
+  return stats;
+}
+
+export function sessionEntries(entries, completedOnly = false) {
   const result = [];
   for (const entry of entries) {
     const sets = [];
     for (const set of entry.sets) {
-      const w = set.input === undefined ? Number(set.w || 0) : kilograms(set.input, set.units);
-      const r = Number(set.r);
-      if (!w && !String(set.r).trim() && Number.isFinite(w)) continue;
-      if (!Number.isFinite(w) || w < 0 || !Number.isSafeInteger(r) || r <= 0) {
+      if (completedOnly && !set.done) continue;
+      const parsed = parseSet(set);
+      if (!parsed) continue;
+      if (!parsed.valid) {
         throw new Error(entry.ex + ' · Укажи целое число повторов и корректный вес. Для собственного веса оставь поле пустым.');
       }
-      sets.push({ w, r });
+      sets.push({ w: parsed.w, r: parsed.r });
     }
     if (sets.length) result.push({ ...entry, sets });
   }
-  if (!result.length) throw new Error('Укажите повторы хотя бы в одном подходе.');
+  if (!result.length) throw new Error(completedOnly
+    ? 'Отметь хотя бы один выполненный подход.'
+    : 'Укажите повторы хотя бы в одном подходе.');
   return result;
 }
 
@@ -48,6 +86,12 @@ function validDate(date) {
 }
 
 export function validSession(item) {
+  if (item?.durationSeconds != null && (!Number.isSafeInteger(item.durationSeconds) || item.durationSeconds < 0)) return false;
+  if (item?.timer) {
+    const { elapsed, since } = item.timer;
+    if (!Number.isSafeInteger(elapsed) || elapsed < 0 ||
+        (since !== null && (!Number.isSafeInteger(since) || since < 0))) return false;
+  }
   return item && typeof item.name === 'string' && validDate(item.date) &&
     Array.isArray(item.entries) && item.entries.every(entry =>
       typeof entry?.ex === 'string' && Array.isArray(entry.sets) &&

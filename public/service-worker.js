@@ -1,4 +1,4 @@
-const CACHE_NAME = 'training-journal-pwa-v56';
+const CACHE_NAME = 'training-journal-pwa-v57';
 const STATIC_FILES = [
   '/', '/index.html', '/css/style.css', '/css/coach.css', '/js/app.js',
   '/js/install.js', '/js/journal.js', '/js/calendar.js', '/js/coach-renderer.js',
