@@ -1,3 +1,5 @@
+import { copySet, pairsFor, partnerOf, validPairs } from './training.js';
+
 const poundsPerKg = 2.2046226218;
 
 export function weightValue(kg, units) {
@@ -60,17 +62,20 @@ export function planFromLog(log) {
   const grouped = new Map();
   for (const { ex, sets } of log.entries) {
     if (!grouped.has(ex)) grouped.set(ex, []);
-    for (const { w, r } of sets) grouped.get(ex).push({ w, r });
+    for (const set of sets) grouped.get(ex).push(copySet(set));
   }
-  return { name: log.name, ex: [...grouped.keys()], prescriptions: Object.fromEntries(grouped) };
+  const pairs = pairsFor(log.entries);
+  return { name: log.name, ...(pairs.length ? { pairs } : {}), ex: [...grouped.keys()], prescriptions: Object.fromEntries(grouped) };
 }
 
 function parseSet(set) {
   const w = set.input === undefined ? Number(set.w || 0) : kilograms(set.input, set.units);
-  const r = Number(set.r);
-  if (!w && !String(set.r).trim() && Number.isFinite(w)) return null;
-  const valid = Number.isFinite(w) && w >= 0 && Number.isSafeInteger(r) && r > 0;
-  return { w, r, valid };
+  const timed = set.seconds != null;
+  const raw = timed ? set.seconds : set.r;
+  if (!w && !String(raw ?? '').trim() && Number.isFinite(w)) return null;
+  const value = Number(raw);
+  const valid = Number.isFinite(w) && w >= 0 && Number.isSafeInteger(value) && value > 0;
+  return { w, ...(timed ? { seconds: value } : { r: value }), valid };
 }
 
 export function workoutStats(entries, completedOnly = false) {
@@ -82,6 +87,14 @@ export function workoutStats(entries, completedOnly = false) {
       const parsed = parseSet(set);
       if (!parsed?.valid) continue;
       stats.sets++;
+      if (set.warmup) {
+        stats.warmups = (stats.warmups || 0) + 1;
+        continue;
+      }
+      if (parsed.seconds) {
+        stats.seconds = (stats.seconds || 0) + parsed.seconds;
+        continue;
+      }
       stats.reps += parsed.r;
       stats.volume += parsed.w * parsed.r;
     }
@@ -98,9 +111,10 @@ export function sessionEntries(entries, completedOnly = false) {
       const parsed = parseSet(set);
       if (!parsed) continue;
       if (!parsed.valid) {
+        if (set.seconds != null) throw new Error(entry.ex + ' · Укажи целое число секунд и корректный вес.');
         throw new Error(entry.ex + ' · Укажи целое число повторов и корректный вес. Для собственного веса оставь поле пустым.');
       }
-      sets.push({ w: parsed.w, r: parsed.r });
+      sets.push(copySet({ ...parsed, warmup: set.warmup }));
     }
     if (sets.length) {
       const { collapsed, note, ...saved } = entry;
@@ -108,9 +122,10 @@ export function sessionEntries(entries, completedOnly = false) {
       result.push({ ...saved, sets });
     }
   }
+  for (const entry of result) if (!partnerOf(result, entry)) delete entry.partner;
   if (!result.length) throw new Error(completedOnly
     ? 'Отметь хотя бы один выполненный подход.'
-    : 'Укажите повторы хотя бы в одном подходе.');
+    : 'Заполни хотя бы один подход.');
   return result;
 }
 
@@ -133,9 +148,12 @@ export function validSession(item) {
   }
   return item && typeof item.name === 'string' && validDate(item.date) &&
     Array.isArray(item.entries) && item.entries.every(entry =>
-      typeof entry?.ex === 'string' && (entry.note == null || typeof entry.note === 'string') &&
+      typeof entry?.ex === 'string' && (entry.partner == null || typeof entry.partner === 'string') && (entry.note == null || typeof entry.note === 'string') &&
       Array.isArray(entry.sets) &&
-      entry.sets.every(set => set && typeof set === 'object' && !Array.isArray(set)));
+      entry.sets.every(set => set && typeof set === 'object' && !Array.isArray(set) &&
+        (set.warmup == null || typeof set.warmup === 'boolean') &&
+        (set.clock == null || (Number.isSafeInteger(set.clock.elapsed) && set.clock.elapsed >= 0 &&
+          (set.clock.since === null || (Number.isSafeInteger(set.clock.since) && set.clock.since >= 0))))));
 }
 
 export function readBackup(text) {
@@ -146,6 +164,7 @@ export function readBackup(text) {
   for (const plan of data.workouts) {
     if (typeof plan?.name !== 'string' || !Array.isArray(plan.ex) ||
         !plan.ex.every(ex => typeof ex === 'string')) invalid();
+    if (!validPairs(plan.pairs, plan.ex)) invalid();
     if (plan.prescriptions && !Object.values(plan.prescriptions).every(sets =>
       Array.isArray(sets) && sets.every(object))) invalid();
   }
@@ -154,8 +173,13 @@ export function readBackup(text) {
     for (const entry of log.entries) {
       for (const set of entry.sets) {
         set.w = Number(set.w || 0);
-        set.r = Number(set.r);
-        if (!Number.isFinite(set.w) || set.w < 0 || !Number.isFinite(set.r) || set.r <= 0) invalid();
+        if (!Number.isFinite(set.w) || set.w < 0) invalid();
+        if (set.seconds != null) {
+          if (set.r != null || !Number.isSafeInteger(set.seconds) || set.seconds <= 0) invalid();
+        } else {
+          set.r = Number(set.r);
+          if (!Number.isFinite(set.r) || set.r <= 0) invalid();
+        }
       }
     }
   }

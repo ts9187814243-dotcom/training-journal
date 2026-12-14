@@ -1,3 +1,5 @@
+import { scores } from './training.js';
+
 const dayMs = 86400000;
 
 // Treat local calendar dates as civil days, independent of DST.
@@ -20,10 +22,11 @@ export function calendarStats(logs, month, today, goal) {
       weeks.set(week, (weeks.get(week) || 0) + 1);
     }
     for (const entry of log.entries) {
-      day.sets += entry.sets.length;
+      const work = entry.sets.filter(set => !set.warmup);
+      day.sets += work.length;
       if (inMonth) {
-        totals.sets += entry.sets.length;
-        for (const set of entry.sets) totals.volume += (Number(set.w) || 0) * set.r;
+        totals.sets += work.length;
+        for (const set of work) if (set.seconds == null) totals.volume += (Number(set.w) || 0) * set.r;
       }
     }
   }
@@ -36,17 +39,16 @@ export function calendarStats(logs, month, today, goal) {
     const results = new Map();
     for (const log of day.logs) {
       for (const entry of log.entries) {
-        const result = results.get(entry.ex) || { weight: 0, reps: 0 };
-        for (const set of entry.sets) {
-          if (set.w > 0) result.weight = Math.max(result.weight, set.w);
-          else result.reps = Math.max(result.reps, set.r);
+        const result = results.get(entry.ex) || scores([]);
+        for (const [metric, value] of Object.entries(scores(entry.sets))) {
+          result[metric] = Math.max(result[metric], value);
         }
         results.set(entry.ex, result);
       }
     }
     for (const [exercise, result] of results) {
-      const previous = best.get(exercise) || { weight: 0, reps: 0 };
-      for (const metric of ['weight', 'reps']) {
+      const previous = best.get(exercise) || scores([]);
+      for (const metric of Object.keys(result)) {
         if (result[metric] <= previous[metric]) continue;
         if (previous[metric]) day.records.push({ exercise, metric, value: result[metric] });
         previous[metric] = result[metric];

@@ -1,7 +1,7 @@
-const CACHE_NAME = 'training-journal-pwa-v60';
+const CACHE_NAME = 'training-journal-pwa-v61';
 const STATIC_FILES = [
   '/', '/index.html', '/css/style.css', '/css/coach.css', '/js/app.js',
-  '/js/install.js', '/js/journal.js', '/js/reorder.js', '/js/calendar.js', '/js/coach-renderer.js',
+  '/js/install.js', '/js/journal.js', '/js/training.js', '/js/workout-tools.js', '/js/reorder.js', '/js/calendar.js', '/js/coach-renderer.js',
   '/js/muscle-3d.js', '/js/muscle-analytics.js', '/manifest.webmanifest',
   '/icons/app-icon.jpg', '/images/mountain-bg-hq.jpg'
 ];

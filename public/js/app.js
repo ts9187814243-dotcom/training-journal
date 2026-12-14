@@ -1,3 +1,5 @@
+import { openWorkoutTools, toolLabels } from './workout-tools.js';
+import { copySet, changePair, pairsFor, partnerOf, pendingPartner, scores, records } from './training.js';
 import { reorderCards } from './reorder.js';
 import { exerciseHistory, exerciseRest, restOptions, planFromLog, clockText, elapsedMs, workoutStats, dateOffset, kilograms, readBackup, sessionEntries, setWeight, validSession, weightValue } from './journal.js';
 import { calendarStats } from './calendar.js';
@@ -335,6 +337,9 @@ const SESSION_WORDS={
 for(const [key,translations] of Object.entries(SESSION_WORDS)){
  ['de','zh','ja','fr','hi','es'].forEach((lang,i)=>{WORDS[lang][key]=translations[i]});
 }
+for(const [key,translations] of Object.entries(toolLabels)){
+ ['en','de','zh','ja','fr','hi','es'].forEach((lang,i)=>{WORDS[lang][key]=translations[i]});
+}
 const tr=t=>{
  const dict=WORDS[S.settings.language];
  return dict&&Object.hasOwn(dict,t)?dict[t]:t;
@@ -483,7 +488,8 @@ let fresh=false;const go=(t,showLibrary=false)=>{libraryOpen=showLibrary;tab=t;i
 const e1=(w,r)=>w*(1+r/30);
 function lastSets(ex,date=sess?.date||today()){
  const recent=exerciseHistory(S.logs,ex,date,sess,1)[0];
- return recent?recent.entry.sets.map(({w,r})=>({w,r})):[{w:'',r:''}];
+ if(recent)return recent.entry.sets.map(copySet);
+ return ['Планка','Боковая планка'].includes(ex)?[{w:'',seconds:''}]:[{w:'',r:''}];
 }
 const progressionHint=feeling=>{if(feeling==='easy')return 'В прошлый раз было легко — попробуй добавить 1 повтор в одном-двух подходах. Если повторы уже даются уверенно, можно немного повысить вес.';if(feeling==='hard')return 'В прошлый раз было тяжело — пока не повышай вес. Сначала попробуй выполнить прошлый объём увереннее или немного сократи повторы.';if(feeling==='normal')return 'В прошлый раз нагрузка была комфортной — попробуй повторить результат и постепенно улучшить повторы.';return 'Ориентир: повтори прошлый результат и оцени сложность упражнения после подходов.'};
 
@@ -590,16 +596,103 @@ function dragHandle(name){
   'aria-valuemin':1,'aria-keyshortcuts':'ArrowUp ArrowDown Home End'},
   h('span',{'aria-hidden':'true'}));
 }
+function setText(set){
+ const label=set.warmup?tr('Разминка')+' · ':'';
+ if(set.seconds!=null)return label+clockText(set.seconds)+(set.w?' + '+formatWeight(set.w):'');
+ return label+(set.w?formatWeight(set.w)+' × ':'')+set.r+' '+tr('повт.');
+}
+function pairText(entry){
+ return entry.partner ? tr('Суперсет')+' · '+tr(entry.partner) : '';
+}
+function planEntry(plan,ex){
+ const partner=plan.pairs?.find(pair=>pair.includes(ex))?.find(name=>name!==ex);
+ return {ex,sets:plan.prescriptions?.[ex]||[],...(partner?{partner}:{})};
+}
+function toolsButton(item,plan=false){
+ const name=plan?item:item.ex;
+ return h('button',{type:'button',class:'open-tools',title:'Инструменты',
+  'aria-label':tr('Инструменты')+' · '+tr(name),onclick:()=>{
+   const entries=plan?draft.ex.map(ex=>planEntry(draft,ex)):sess.entries;
+   const entry=plan?entries.find(e=>e.ex===name):item;
+   openWorkoutTools({h,tr,units:S.settings.units,library:EX,thumb,entry,entries,plan,signal:viewListeners.signal,
+    changed:old=>{
+     if(plan){
+      draft.ex=entries.map(e=>e.ex);
+      draft.pairs=pairsFor(entries);
+      if(old&&draft.prescriptions)delete draft.prescriptions[old];
+     }else if(old){
+      entry.sets=lastSets(entry.ex);
+      delete entry.feeling;
+      delete entry.note;
+     }
+     err='';
+     render();
+    }});
+  }},'•••');
+}
+function recordText(record){
+ const {metric,value}=record;
+ return metric==='seconds'?clockText(value):metric==='weight'?formatWeight(value):value+' '+tr('повт.');
+}
+function announceRecord(name,text){
+ const notice=h('div',{class:'record-notice','aria-hidden':'true'},h('strong',{},text),h('span',{},name));
+ document.querySelector('.record-notice')?.remove();
+ document.body.append(notice);
+ const timer=setTimeout(()=>notice.remove(),3600);
+ viewListeners.signal.addEventListener('abort',()=>{clearTimeout(timer);notice.remove()},{once:true});
+}
+function liveRecord(entry,node,confirmed=false){
+ if(sess.editing)return ()=>{};
+ const history=exerciseHistory(S.logs,entry.ex,sess.date,null,Infinity);
+ const previous=scores(history.flatMap(item=>item.entry.sets));
+ return ()=>{
+  const completed=entry.sets.filter(set=>(confirmed||!sess.timer||set.done)&&Number.isFinite(Number(set.w||0))&&
+    Number.isSafeInteger(Number(set.seconds??set.r))&&Number(set.seconds??set.r)>0&&
+    (set.input===undefined||Number.isFinite(kilograms(set.input,set.units))));
+  const improvements=records(completed,previous);
+  const text=improvements.length?'🏆 '+tr(sess.timer||confirmed?'Личный рекорд':'Выше прошлого рекорда')+' · '+improvements.map(recordText).join(' · '):'';
+  if(node.textContent!==text)node.textContent=text;
+ };
+}
+function stopSetClock(set){
+ if(set.clock?.since==null)return;
+ const elapsed=elapsedMs(set.clock);
+ set.clock={elapsed,since:null};
+ set.seconds=Math.max(1,Math.floor(elapsed/1000));
+}
+function runningSet(){
+ return sess?.entries.find(entry=>entry.sets.some(set=>set.clock?.since!=null))?.sets.find(set=>set.clock?.since!=null);
+}
+function stopwatch(set,number){
+ const running=set.clock?.since!=null;
+ const button=h('button',{type:'button',class:'set-watch'+(running?' active-watch':''),
+  disabled:Boolean(set.done||sess.timer?.since===null),onclick:()=>{
+   if(running)stopSetClock(set);
+   else{
+    const active=runningSet();
+    if(active)stopSetClock(active);
+    stopRest();
+    set.clock={elapsed:set.clock?.elapsed||0,since:Date.now()};
+   }
+   render();
+  }},running?'Пауза':set.clock?'Продолжить':'Секундомер');
+ const elapsed=set.clock?Math.floor(elapsedMs(set.clock)/1000):0;
+ const row=h('div',{class:'watch-row'},
+  h('strong',{role:'timer',class:running?'watch-value running':'watch-value'},clockText(elapsed)),button);
+ if(set.clock&&!running&&!set.done)row.append(h('button',{class:'reset-watch',type:'button',
+  'aria-label':tr('Сбросить')+' · '+number,onclick:()=>{delete set.clock;set.seconds='';render()}},'↺'));
+ return row;
+}
 function planExercise(name){
- const sets=draft.prescriptions?.[name];
- const summary=Array.isArray(sets)&&sets.length?sets.map(set=>
-  Number(set.w)?formatWeight(Number(set.w))+' × '+set.r:tr('Повторы')+' '+set.r).join(' · '):'';
+ const entry=planEntry(draft,name);
+ const summary=entry.sets.map(setText).join(' · ');
  return h('li',{class:'plan-step sort-card drag-area'},
   draft.ex.length>1&&dragHandle(name),thumb(name,1),
-  h('div',{class:'grow'},h('strong',{class:'exercise-name'},name),summary&&h('small',{},summary)),
+  h('div',{class:'grow'},h('strong',{class:'exercise-name'},name),entry.partner&&h('small',{class:'pair-label'},pairText(entry)),summary&&h('small',{},summary)),toolsButton(name,true),
   h('button',{class:'x','aria-label':tr('Убрать')+' '+tr(name),onclick:event=>{
    const item=event.currentTarget.closest('.plan-step');
    draft.ex.splice(Array.prototype.indexOf.call(item.parentNode.children,item),1);
+   if(draft.pairs)draft.pairs=draft.pairs.filter(pair=>!pair.includes(name));
    if(draft.prescriptions&&!draft.ex.includes(name))delete draft.prescriptions[name];
    render();
   }},'×'));
@@ -622,6 +715,8 @@ function savePlan(){
  const plan={...original[index],id:index<0?uid():draft.id,name,ex:[...draft.ex]};
  if(draft.prescriptions&&Object.keys(draft.prescriptions).length)plan.prescriptions={...draft.prescriptions};
  else delete plan.prescriptions;
+ if(draft.pairs?.length)plan.pairs=draft.pairs;
+ else delete plan.pairs;
  S.workouts=[...original];
  if(index<0)S.workouts.push(plan);
  else S.workouts[index]=plan;
@@ -654,7 +749,7 @@ function plans(){
   h('section',{class:'saved-plans'},h('h2',{},'Мои тренировки'),
   S.workouts.length?S.workouts.map(w=>h('div',{class:'card'},h('h3',{},w.name),h('p',{class:'mut',style:'margin:6px 0 12px'},w.ex.join(', ')),
     w.prescriptions&&Object.keys(w.prescriptions).length?h('p',{class:'mut',style:'margin:0 0 10px;color:var(--acc)'},'✓ Сохранены веса и повторения для '+Object.keys(w.prescriptions).length+' упражнений'):null,
-    h('div',{class:'row'},h('button',{class:'b p',onclick:()=>startSess(w)},'Начать'),h('button',{class:'b',onclick:()=>{draft={id:w.id,name:w.name,ex:[...w.ex],prescriptions:w.prescriptions?{...w.prescriptions}:{}};render()}},'Редактировать'),h('button',{class:'b',onclick:()=>ask(planText(w))},'Спросить тренера'),h('span',{class:'grow'}),
+    h('div',{class:'row'},h('button',{class:'b p',onclick:()=>startSess(w)},'Начать'),h('button',{class:'b',onclick:()=>{draft={id:w.id,name:w.name,ex:[...w.ex],pairs:w.pairs,prescriptions:w.prescriptions?{...w.prescriptions}:{}};render()}},'Редактировать'),h('button',{class:'b',onclick:()=>ask(planText(w))},'Спросить тренера'),h('span',{class:'grow'}),
      h('button',{class:'x',onclick:()=>{if(confirm('Удалить тренировку «'+w.name+'»? Записанные результаты останутся.')){S.workouts=S.workouts.filter(x=>x!==w);save();render()}}},'Удалить')))):
    null,
   h('button',{class:'b new-plan',onclick:()=>{draft={name:'',ex:[]};render();window.scrollTo(0,0)}},'Составить тренировку')),
@@ -691,16 +786,16 @@ function startSess(w,date=today()){
  const entries=w.ex.map(ex=>{
   const prescribed=w.prescriptions?.[ex];
   const sets=Array.isArray(prescribed)&&prescribed.length
-   ?prescribed.map(set=>({w:Number(set.w)||'',r:set.r||''}))
+   ?prescribed.map(set=>({...copySet(set),w:Number(set.w)||''}))
    :lastSets(ex,date);
-  return {ex,sets};
+  return {...planEntry(w,ex),sets};
  });
  openSession({wid:w.id,name:w.name,date,entries});
 }
 function repeatSession(log){
  openSession({
   wid:log.wid,name:log.name,date:today(),
-  entries:log.entries.map(entry=>({ex:entry.ex,sets:entry.sets.map(({w,r})=>({w,r}))}))
+  entries:log.entries.map(entry=>({ex:entry.ex,...(entry.partner?{partner:entry.partner}:{}),sets:entry.sets.map(copySet)}))
  });
 }
 function editSession(log){
@@ -708,6 +803,7 @@ function editSession(log){
 }
 function saveResult(){
  try{
+  if(runningSet())throw new Error(tr('Останови секундомер перед сохранением.'));
   if(sess.date>today())throw new Error('Для будущей даты запланируй тренировку в календаре.');
   const entries=sessionEntries(sess.entries,Boolean(sess.timer));
   const name=sess.name.trim()||'Свободная тренировка';
@@ -782,7 +878,7 @@ function sessionSummary(){
  }
  const stats=h('div',{class:'session-stats'},
   ...['Подходы','Повторы','Объём'].map(label=>h('div',{},h('span',{},label),h('strong'))));
- panel.append(stats);
+ panel.append(stats,h('div',{class:'extra-totals'}));
  updateSummary(panel);
  return panel;
 }
@@ -793,6 +889,10 @@ function updateSummary(panel){
  sets.textContent=timed?totals.sets+' / '+totals.total:totals.sets;
  reps.textContent=totals.reps;
  volume.textContent=formatWeight(totals.volume);
+ panel.querySelector('.extra-totals').textContent=[
+  totals.seconds?tr('На время')+' · '+clockText(totals.seconds):'',
+  totals.warmups?tr('Разминка')+' · '+totals.warmups:''
+ ].filter(Boolean).join('   /   ');
  if(timed){
   const progress=panel.querySelector('progress');
   progress.max=totals.total||1;
@@ -807,6 +907,8 @@ function toggleSessionClock(){
   if(sess.restLeft>0)sess.restUntil=now+sess.restLeft;
   delete sess.restLeft;
  }else{
+  const active=runningSet();
+  if(active)stopSetClock(active);
   timer.elapsed=elapsedMs(timer,now);
   timer.since=null;
   if(sess.restUntil>now)sess.restLeft=sess.restUntil-now;
@@ -834,7 +936,7 @@ function previousWorkouts(entry){
  const history=exerciseHistory(S.logs,entry.ex,sess.date,sess);
  if(!history.length)return null;
  const last=history[0];
- const formatSets=sets=>sets.map(set=>(set.w?formatWeight(set.w)+' × ':'')+set.r).join(' · ');
+ const formatSets=sets=>sets.map(setText).join(' · ');
  const details=h('details',{class:'exercise-history'});
  const summary=h('summary',{},
   h('span',{class:'prior-caption'},tr('Прошлый результат')+' · '+fd(last.date),
@@ -886,7 +988,7 @@ function exerciseTools(entry){
  }
  tools.append(noteButton);
  group.append(tools,notePanel);
- if(sess.editing)return group;
+ if(sess.editing){tools.append(toolsButton(entry));return group;}
 
  const restPanel=h('div',{class:'rest-options',hidden:true});
  const label=seconds=>seconds?clockText(seconds):tr('Выкл.');
@@ -927,7 +1029,7 @@ function exerciseTools(entry){
   restPanel.replaceChildren(h('p',{},'Автоотдых для этого упражнения во всех тренировках'),choices);
  }
  updateRestLabel();
- tools.append(restButton);
+ tools.append(restButton,toolsButton(entry));
  group.append(restPanel);
  return group;
 }
@@ -953,54 +1055,115 @@ function exerciseCard(entry){
   fold.setAttribute('aria-label',tr(closed?'Развернуть':'Свернуть')+' · '+tr(entry.ex));
  }
  updateHeader();
- const rows=h('div',{class:'set-list'},
-  h('div',{class:'set-line set-head'},h('span',{},'№'),h('span',{},tr('Вес')+', '+weightUnit()),h('span',{},'Повторы'),
-   timed&&h('span',{},'Готово')));
+ const duration=entry.sets.some(set=>set.seconds!=null);
+ const rows=h('div',{class:'set-list'});
+ const header=()=>h('div',{class:'set-line set-head'},h('span',{},'№'),
+  h('span',{},tr('Вес')+', '+weightUnit()),h('span',{},duration?'Секунды':'Повторы'),
+  timed&&h('span',{},'Готово'));
  const multiple=sess.entries.length>1;
  const card=h('article',{class:'card workout-exercise-card sort-card'},
   h('div',{class:'exercise-header'+(multiple?' drag-area':'')},multiple&&dragHandle(entry.ex),
    thumb(entry.ex,1),h('div',{class:'grow'},h('h3',{class:'exercise-name'},entry.ex),count),fold),body);
- body.append(h('div',{class:'exercise-context'},previousWorkouts(entry),exerciseTools(entry)),rows);
+ const paired=partnerOf(sess.entries,entry);
+ if(paired){
+  const link=h('button',{type:'button',class:'pair-label',onclick:()=>{
+   const next=document.querySelectorAll('.session-order .workout-exercise-card')[sess.entries.indexOf(paired)];
+   if(paired.collapsed)next.querySelector('.exercise-fold').click();
+   next.scrollIntoView({block:'start'});
+  }},pairText(entry));
+  card.insertBefore(link,body);
+ }
+ const badge=h('div',{class:'live-record',role:'status'});
+ const updateRecord=liveRecord(entry,badge);
+ body.append(h('div',{class:'exercise-context'},previousWorkouts(entry),exerciseTools(entry)),rows,badge);
+ body.addEventListener('input',updateRecord);
+ updateRecord();
  const removeExercise=h('button',{class:'remove-exercise',type:'button','aria-label':tr('Убрать')+' '+tr(entry.ex),onclick:()=>{
-  if((entry.note?.trim()||entry.sets.some(set=>set.done||set.r||set.w))&&!confirm(tr('Удалить упражнение и его данные?')))return;
+  if((entry.note?.trim()||entry.sets.some(set=>set.done||set.r||set.w||set.seconds||set.clock))&&!confirm(tr('Удалить упражнение и его данные?')))return;
+  changePair(sess.entries,entry,null);
   sess.entries=sess.entries.filter(item=>item!==entry);
   render();
  }},exerciseIcon('trash'));
+ const hasWarmup=entry.sets.some(set=>set.warmup);
+ let warmNumber=0,workNumber=0;
  entry.sets.forEach((set,index)=>{
-  const number=index+1;
+  if(!index||Boolean(entry.sets[index-1].warmup)!==Boolean(set.warmup)){
+   if(hasWarmup)rows.append(h('strong',{class:'set-group-label'},set.warmup?'Разминка':'Рабочие подходы'));
+   rows.append(header());
+  }
+  const number=set.warmup?++warmNumber:++workNumber;
+  const rowLabel=set.warmup?tr('Разминка')+' '+number:number;
   const weight=h('input',{type:'text',inputmode:'decimal',value:setWeight(set,S.settings.units),
-   'aria-label':tr('Вес, подход')+' '+number,oninput:event=>{
+   'aria-label':tr('Вес, подход')+' '+rowLabel,oninput:event=>{
     set.input=event.target.value;
     set.units=S.settings.units;
     set.w=unitToKg(set.input);
    }});
-  const reps=h('input',{type:'text',inputmode:'numeric',value:set.r,
-   'aria-label':tr('Повторы, подход')+' '+number,oninput:event=>set.r=event.target.value});
-  const remove=h('button',{class:'x remove-set','aria-label':tr('Удалить подход')+' '+number,onclick:()=>{
+  const fieldName=duration?'seconds':'r';
+  const reps=h('input',{type:'text',inputmode:'numeric',value:set[fieldName]??'',readonly:set.clock?.since!=null,
+   'aria-label':tr(duration?'Секунды, подход':'Повторы, подход')+' '+rowLabel,oninput:event=>{
+    set[fieldName]=event.target.value;
+    if(duration&&set.clock){
+     delete set.clock;
+     const replacement=stopwatch(set,number);
+     watchRow.replaceWith(replacement);
+     watchRow=replacement;
+    }
+   }});
+  const remove=h('button',{class:'x remove-set','aria-label':tr('Удалить подход')+' '+rowLabel,onclick:()=>{
+   if(set.clock?.since!=null&&!confirm(tr('Остановить секундомер и удалить подход?')))return;
    entry.sets.splice(index,1);
+   if(!entry.sets.length&&duration)entry.sets.push({w:'',seconds:''});
    render();
   }},'×');
-  const line=h('div',{class:'set-line'},h('span',{},number),weight,reps);
+  let watchRow=duration?stopwatch(set,number):null;
+  const line=h('div',{class:'set-line'+(set.warmup?' warm-set':'')},
+   h('span',{},number),weight,reps);
   if(timed){
    const check=h('button',{class:'check-set',type:'button',
-    'aria-label':tr('Выполнено')+' · '+tr(entry.ex)+' · '+number,
+    'aria-label':tr('Выполнено')+' · '+tr(entry.ex)+' · '+rowLabel,
     disabled:sess.timer.since===null,onclick:()=>{
+     const wasRunning=set.clock?.since!=null;
      if(!set.done){
       const invalidWeight=!Number.isFinite(unitToKg(weight.value));
       const field=invalidWeight?weight:reps;
-      if(invalidWeight||!Number.isSafeInteger(Number(reps.value))||Number(reps.value)<=0){
-       field.setCustomValidity(tr(invalidWeight?'Проверь вес':'Укажи целое число повторов'));
+      if(invalidWeight||(!wasRunning&&(!Number.isSafeInteger(Number(reps.value))||Number(reps.value)<=0))){
+       field.setCustomValidity(tr(invalidWeight?'Проверь вес':duration?'Укажи целое число секунд':'Укажи целое число повторов'));
        field.reportValidity();
        return;
       }
      }
+     if(wasRunning){stopSetClock(set);reps.value=set.seconds}
      set.done=!set.done;
+     if(duration){
+      const replacement=stopwatch(set,number);
+      watchRow.replaceWith(replacement);
+      watchRow=replacement;
+      refreshClocks();
+     }
+     const previousBadge=badge.textContent;
+     updateRecord();
+     if(set.done&&badge.textContent&&badge.textContent!==previousBadge)announceRecord(entry.ex,badge.textContent);
+     if(!set.done)document.querySelector('.record-notice')?.remove();
      refresh();
      updateHeader();
      clearSessionError();
      updateSummary(document.querySelector('.session-summary'));
      const rest=exerciseRest(S.settings,entry.ex);
-     if(set.done&&rest>0){
+     const next=pendingPartner(sess.entries,entry,set);
+     if(paired){
+      const labels=document.querySelectorAll('.session-order .workout-exercise-card');
+      for(const item of [paired,entry]){
+       const label=labels[sess.entries.indexOf(item)]?.querySelector('.pair-label');
+       if(label)label.textContent=pairText(item);
+      }
+     }
+     if(next){
+      stopRest();
+      const button=card.querySelector('.pair-label');
+      if(button)button.textContent=tr('Далее')+' · '+tr(next.ex);
+     }
+     else if(set.done&&rest>0){
       startRest(rest);
       const bar=restBar.getBoundingClientRect();
       const marked=check.getBoundingClientRect();
@@ -1013,7 +1176,8 @@ function exerciseCard(entry){
    function refresh(){
     line.classList.toggle('is-done',Boolean(set.done));
     check.setAttribute('aria-pressed',String(Boolean(set.done)));
-    weight.readOnly=reps.readOnly=remove.disabled=Boolean(set.done);
+    weight.readOnly=remove.disabled=Boolean(set.done);
+    reps.readOnly=Boolean(set.done)||set.clock?.since!=null;
    }
    line.addEventListener('input',event=>event.target.setCustomValidity(''));
    refresh();
@@ -1021,13 +1185,17 @@ function exerciseCard(entry){
   }
   line.append(remove);
   rows.append(line);
+  if(watchRow)rows.append(watchRow);
  });
  body.append(h('div',{class:'set-actions'},h('button',{class:'b workout-add-set','aria-label':'Добавить подход',onclick:()=>{
-  const last=entry.sets.at(-1)||{w:'',r:''};
-  entry.sets.push({...last,done:false});
+  const last=entry.sets.filter(set=>!set.warmup).at(-1);
+  if(last){
+   const {clock,...copy}=last;
+   entry.sets.push({...copy,done:false});
+  }else entry.sets.push(duration?{w:'',seconds:''}:{w:'',r:''});
   render();
   const rest=exerciseRest(S.settings,entry.ex);
-  if(!timed&&!sess.editing&&rest>0)startRest(rest);
+  if(!timed&&!sess.editing&&!paired&&rest>0)startRest(rest);
  }},'Добавить подход'),removeExercise));
  return card;
 }
@@ -1122,12 +1290,15 @@ function refreshClocks(){
  const countdown=document.getElementById('rest-time');
  document.getElementById('rest-label').textContent=tr('Отдых');
  const running=clock&&sess?.timer?.since!=null;
+ const setClock=document.querySelector('.watch-value.running');
+ const watch=setClock&&runningSet()?.clock;
  function display(element,seconds){
   const value=clockText(seconds);
   if(element.textContent!==value)element.textContent=value;
  }
  function tick(){
   const now=Date.now();
+  if(watch)display(setClock,Math.floor(elapsedMs(watch,now)/1000));
   if(running)display(clock,Math.floor(elapsedMs(sess.timer,now)/1000));
   const remaining=sess?.restUntil?Math.ceil((sess.restUntil-now)/1000):0;
   if(restBar.hidden!==(remaining<=0))restBar.hidden=remaining<=0;
@@ -1147,10 +1318,10 @@ function refreshClocks(){
     }
    }
   }
-  if(!running&&restBar.hidden)clearInterval(clockInterval);
+  if(!running&&!watch&&restBar.hidden)clearInterval(clockInterval);
  }
  tick();
- if(running||!restBar.hidden)clockInterval=setInterval(tick,500);
+ if(running||watch||!restBar.hidden)clockInterval=setInterval(tick,500);
 }
 document.getElementById('rs').addEventListener('click',stopRest);
 function adjustRest(seconds){
@@ -1238,7 +1409,7 @@ function muscleAnalytics(){
    const fallbackGroup=EXM[entry.ex]?.g||'';
    const contributions=getExerciseMuscleContributions(entry.ex,fallbackGroup);
    if(!contributions.length)return;
-   const validSets=(entry.sets||[]).filter(set=>(Number(set.r)||0)>0);
+   const validSets=(entry.sets||[]).filter(set=>!set.warmup&&Number(set.seconds??set.r)>0);
    if(!validSets.length)return;
    contributions.forEach(({muscle,coefficient,type})=>{
     const group=out[muscle];if(!group)return;
@@ -1449,15 +1620,17 @@ function historyCalendar(){
   details.push(h('div',{class:'history-day-title'},h('div',{},h('h3',{},new Date(historySelected+'T12:00:00').toLocaleDateString(locale,{weekday:'long',day:'numeric',month:'long',year:'numeric'})),h('span',{class:'mut'},logs.length?logs.length+' тренировок':'Нет тренировок')),h('button',{type:'button',class:'history-modal-close','aria-label':'Закрыть',onclick:()=>{historySelected='';render()}},'×')));
   details.push(calendarActions(historySelected,plans[historySelected],logs));
   for(const record of day?.records||[]){
-   const value=record.metric==='weight'?formatWeight(record.value):record.value+' повт.';
+   const value=recordText(record);
    details.push(h('p',{class:'calendar-record'},'🏆 ',tr(record.exercise),' · ',value));
   }
   if(!logs.length&&historySelected<=now)details.push(h('p',{class:'mut'},'В этот день тренировок не записано.'));
   logs.forEach(log=>{
-   const entries=log.entries||[],sets=entries.reduce((n,e)=>n+(e.sets||[]).length,0),volume=entries.reduce((n,e)=>n+(e.sets||[]).reduce((v,x)=>v+(Number(x.w)||0)*(Number(x.r)||0),0),0);
-   const exercises=entries.map(e=>h('div',{class:'history-exercise'},h('strong',{},e.ex),h('div',{class:'history-set-list'},...(e.sets||[]).map((set,i)=>h('span',{class:'history-set-chip'},(i+1)+'. '+(set.w?formatWeight(set.w)+' × ':'')+set.r+' повт.'))),e.feeling?h('small',{class:'mut'},'Ощущение: '+({easy:'Легко',normal:'Нормально',hard:'Тяжело'}[e.feeling]||e.feeling)):null,e.note&&exerciseMemo(e.note)));
+   const entries=log.entries||[],totals=workoutStats(entries),volume=totals.volume,sets=totals.sets;
+   const exercises=entries.map(e=>h('div',{class:'history-exercise'},h('strong',{},e.ex),e.partner&&h('small',{class:'pair-label'},pairText(e)),h('div',{class:'history-set-list'},...(e.sets||[]).map((set,i)=>h('span',{class:'history-set-chip'},(i+1)+'. '+setText(set)))),e.feeling?h('small',{class:'mut'},'Ощущение: '+({easy:'Легко',normal:'Нормально',hard:'Тяжело'}[e.feeling]||e.feeling)):null,e.note&&exerciseMemo(e.note)));
    details.push(h('article',{class:'history-workout-card'},h('div',{class:'history-workout-summary'},h('h4',{},log.name||'Тренировка'),h('span',{},entries.length+' упражн. · '+sets+' подходов')),h('div',{class:'history-workout-stats'},
     log.durationSeconds!=null&&h('span',{class:'history-duration'},tr('Время')+' · '+clockText(log.durationSeconds)),
+    totals.seconds&&h('span',{},tr('На время')+' · '+clockText(totals.seconds)),
+    totals.warmups&&h('span',{},tr('Разминка')+' · '+totals.warmups),
     h('span',{},'Объём: '+formatWeight(volume)),h('button',{class:'b',onclick:()=>editSession(log)},'Изменить'),
     h('button',{class:'b',onclick:()=>repeatSession(log)},'Повторить'),
     entries.length>0&&h('button',{class:'b',onclick:()=>createPlanFromLog(log)},'В план'),
@@ -1517,7 +1690,10 @@ function progress(){
  if(!exs.length)return progressView(h('p',{class:'mut'},'Здесь появятся рекорды и графики после первой записанной тренировки.'),h('button',{class:'b p',onclick:()=>go('log')},'Записать тренировку'));
  if(!exs.includes(sel))sel=exs[0];
  const currentEnd=today(),cutoffISO=dateOffset(currentEnd,-6);
- const fullHist=S.logs.map(l=>({l,en:l.entries.find(e=>e.ex===sel)})).filter(x=>x.en);
+ const historyFor=timed=>S.logs.map(l=>({l,en:{sets:l.entries.filter(e=>e.ex===sel)
+  .flatMap(e=>e.sets).filter(set=>!set.warmup&&(set.seconds!=null)===timed)}})).filter(x=>x.en.sets.length);
+ const fullHist=historyFor(false);
+ const timedHistory=historyFor(true).filter(x=>progressRange!=='week'||(x.l.date>=cutoffISO&&x.l.date<=currentEnd));
  const hist=progressRange==='week'?fullHist.filter(x=>x.l.date>=cutoffISO&&x.l.date<=currentEnd):fullHist;
  const all=hist.flatMap(x=>x.en.sets),hasW=all.some(s=>s.w>0);
  const st=(l,v,c)=>h('div',{class:'stat '+(c||'')},h('span',{class:'stat-label'},l),h('b',{},v));
@@ -1534,16 +1710,26 @@ function progress(){
  const controls=h('div',{class:'row',style:'flex-wrap:wrap;margin:10px 0'},
   h('button',{class:'b '+(progressRange==='week'?'p':''),onclick:()=>{progressRange='week';render()}},'Последние 7 дней'),
   h('button',{class:'b '+(progressRange==='all'?'p':''),onclick:()=>{progressRange='all';render()}},'Всё время'));
- if(!all.length)return progressView(progressExercisePicker(exs),controls,h('p',{class:'mut'},'За выбранный период тренировок с этим упражнением нет.'));
+ const durationSets=timedHistory.flatMap(x=>x.en.sets);
+ let durationPanel=null;
+ if(durationSets.length){
+  const points=timedHistory.map(x=>({d:fd(x.l.date),v:Math.max(...x.en.sets.map(s=>s.seconds))}));
+  const best=durationSets.reduce((a,b)=>a.seconds>b.seconds?a:b);
+  durationPanel=h('div',{class:'duration-progress'},h('div',{class:'stats'},
+   st('Лучшее время',clockText(best.seconds),'pr'),st('Вес в лучшем подходе',formatWeight(best.w)),
+   st('Всего времени',clockText(durationSets.reduce((sum,set)=>sum+set.seconds,0))),st('Подходы',durationSets.length)),
+   h('div',{class:'card'},h('p',{class:'mut'},'Лучший подход, секунды'),chart(points,tr('Секунды'))));
+ }
+ if(!all.length)return progressView(progressExercisePicker(exs),controls,durationPanel||h('p',{class:'mut'},'За выбранный период нет рабочих подходов.'),durationPanel&&muscleAnalytics());
  const chartPts=hist.map(x=>({d:fd(x.l.date),v:hasW?displayWeight(Math.max(...x.en.sets.map(s=>e1(s.w,s.r)))):Math.max(...x.en.sets.map(s=>s.r))}));
  const mw=Math.max(...all.map(s=>s.w)),mr=Math.max(...all.map(s=>s.r)),vol=volume(hist);
- return progressView(progressExercisePicker(exs),controls,
+ return progressView(progressExercisePicker(exs),controls,durationPanel,
   h('div',{class:'stats'},hasW?st('Рекорд веса',formatWeight(mw),'pr'):st('Рекорд повторов',mr,'pr'),hasW?st('Расчётный максимум на 1 раз',formatWeight(Math.max(...all.map(s=>e1(s.w,s.r))))):st('Подходы',all.length),st('Объём за период',hasW?formatWeight(vol):vol+' повт.'),st('Тренировок с ним',hist.length)),
   comparison,h('div',{class:'card'},h('p',{class:'mut',style:'margin:0 0 6px'},hasW?'Расчётный максимум на 1 раз по формуле Эпли, '+weightUnit():'Лучший подход, повторы'),chart(chartPts,hasW?'расчётный максимум':'повторы')),muscleAnalytics());
 }
 const COACH_SYS='Ты персональный тренер по силовым тренировкам в приложении-дневнике. Отвечай по-русски, коротко и конкретно (до 200 слов), с цифрами из записей пользователя. Давай рекомендации по прогрессии нагрузки, объёму, отдыху и балансу групп мышц, учитывая цель, опыт и ограничения из профиля. Без Markdown-разметки: обычный текст, короткие списки через тире. Не ставь диагнозов; при боли, травмах или хронических заболеваниях советуй очную консультацию врача или тренера. Если данных мало, скажи об этом и предложи, что записывать.';
 const CH={msgs:[],busy:false,err:'',prov:'auto'};let cDraft='';
-const sx=e=>e.ex+': '+e.sets.map(s=>(s.w?s.w+'×':'')+s.r).join(', ');
+const sx=e=>e.ex+': '+e.sets.map(setText).join(', ');
 const sessText=l=>'Оцени мою тренировку от '+fd(l.date)+' «'+l.name+'»: '+l.entries.map(sx).join('; ')+'. Сравни с предыдущими записями: что получилось хорошо и что изменить в следующий раз?';
 const planText=w=>'Оцени мой план «'+w.name+'»: '+w.ex.join(', ')+'. Сбалансирован ли он для моей цели? Что добавить или убрать?';
 function ctx(){
@@ -1684,6 +1870,8 @@ function showWorkoutFeedbackDialog(log){
   log.durationSeconds!=null&&h('strong',{},clockText(log.durationSeconds)),
   h('span',{},tr('Подходы')+' · '+totals.sets),
   h('span',{},tr('Повторы')+' · '+totals.reps),
+  totals.seconds&&h('span',{},tr('На время')+' · '+clockText(totals.seconds)),
+  totals.warmups&&h('span',{},tr('Разминка')+' · '+totals.warmups),
   h('span',{},formatWeight(totals.volume)));
  const skipped=sess.timer?workoutStats(sess.entries,true).total-totals.sets:0;
  const title=h('h2',{id:'workout-feedback-title'},'Оцени упражнения');
@@ -1693,7 +1881,7 @@ function showWorkoutFeedbackDialog(log){
  log.entries.forEach(entry=>{
   const card=h('article',{class:'workout-exercise-feedback-card'});
   const name=h('strong',{class:'workout-exercise-feedback-name'},entry.ex);
-  const result=h('span',{class:'workout-exercise-feedback-result'},entry.sets.map(s=>(s.w?formatWeight(s.w)+' × ':'')+s.r+' повт.').join(' · '));
+  const result=h('span',{class:'workout-exercise-feedback-result'},entry.sets.map(setText).join(' · '));
   const choices=h('div',{class:'workout-exercise-feedback-options'});
   const buttons={};
   labels.forEach(([value,label])=>{
@@ -1704,6 +1892,9 @@ function showWorkoutFeedbackDialog(log){
    buttons[value]=btn;choices.append(btn);
   });
   card.append(name,result);
+  const best=h('div',{class:'live-record'});
+  liveRecord(entry,best,true)();
+  card.append(best);
   if(entry.note)card.append(exerciseMemo(entry.note));
   card.append(choices);list.append(card);
  });
