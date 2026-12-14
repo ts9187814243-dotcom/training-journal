@@ -255,8 +255,8 @@ const SHELL_WORDS={
 };
 Object.keys(SHELL_WORDS).forEach(k=>Object.assign(WORDS[k]||(WORDS[k]={}),SHELL_WORDS[k]));
 Object.assign(WORDS.en,{
- 'Потяни за точки или выбери две карточки по очереди.':'Drag the grip or select two cards in sequence.',
- 'Выбери новую позицию':'Choose a new position','В план':'Create plan','Заменить черновик плана?':'Replace the draft plan?',
+ 'Удерживай название до подсветки, затем перетащи.':'Hold the name until highlighted, then drag.',
+ 'Отменить':'Undo','Отменить перенос':'Undo move','В план':'Create plan','Заменить черновик плана?':'Replace the draft plan?',
  'Сводка тренировки':'Workout summary','Выполнено подходов':'Completed sets','Пауза':'Pause','Продолжить':'Resume',
  'Начать с таймером':'Start with timer','Тренировка на паузе':'Workout paused',
  'Без таймера':'Without timer',
@@ -302,8 +302,9 @@ const SESSION_WORDS={
  'Укажи целое число повторов':['Ganze Wiederholungszahl eingeben','次数应为正整数','回数は正の整数で入力してください','Indique un nombre entier de répétitions','दोहराव की पूरी संख्या दर्ज करें','Indica un número entero de repeticiones'],
  'Отметь хотя бы один выполненный подход.':['Markiere mindestens einen Satz.','请至少勾选一组。','1セット以上チェックしてください。','Coche au moins une série.','कम से कम एक सेट पर निशान लगाएँ।','Marca al menos una serie.'],
  'Переместить':['Verschieben','移动','移動','Déplacer','खिसकाएँ','Mover'],
- 'Потяни за точки или выбери две карточки по очереди.':['Am Griff ziehen oder zwei Karten nacheinander auswählen.','拖动圆点或依次选择两张卡片。','点をドラッグするか、カードを順に2枚選択します。','Fais glisser les points ou sélectionne deux cartes.','बिंदुओं को खींचें या एक के बाद एक दो कार्ड चुनें।','Arrastra los puntos o elige dos tarjetas en orden.'],
- 'Выбери новую позицию':['Neue Position wählen','选择新位置','移動先を選択','Choisis la nouvelle position','नई जगह चुनें','Elige la nueva posición'],
+ 'Удерживай название до подсветки, затем перетащи.':['Namen bis zur Hervorhebung gedrückt halten, dann ziehen.','按住名称直到高亮，然后拖动。','名前を長押しし、強調表示されたらドラッグします。','Maintiens le nom appuyé jusqu’à ce qu’il soit surligné, puis fais glisser.','नाम को हाइलाइट होने तक दबाए रखें, फिर खींचें।','Mantén pulsado el nombre hasta que se resalte y arrastra.'],
+ 'Отменить':['Rückgängig','撤销','元に戻す','Annuler','वापस लें','Deshacer'],
+ 'Отменить перенос':['Verschieben rückgängig machen','撤销移动','移動を元に戻す','Annuler le déplacement','स्थान परिवर्तन वापस लें','Deshacer movimiento'],
  'В план':['Als Plan','创建计划','プランにする','Créer un plan','योजना बनाएँ','Crear plan'],
  'Заменить черновик плана?':['Planentwurf ersetzen?','替换计划草稿？','プランの下書きを置き換えますか？','Remplacer le brouillon du plan ?','योजना का ड्राफ़्ट बदलें?','¿Reemplazar el borrador del plan?'],
  'Время':['Zeit','时间','時間','Durée','समय','Tiempo'],
@@ -557,17 +558,17 @@ function exPicker(k,onPick){
 function orderedExercises(items,plan=false){
  const list=h(plan?'ol':'div',{class:plan?'plan-order':'session-order'},items.map(plan?planExercise:exerciseCard));
  if(items.length<2)return list;
- const hint=tr('Потяни за точки или выбери две карточки по очереди.');
- const status=h('p',{class:'order-hint',role:'status'},hint);
+ const status=h('span',{role:'status'},'Удерживай название до подсветки, затем перетащи.');
+ const undo=h('button',{class:'order-undo',type:'button','aria-label':'Отменить перенос',hidden:true},'Отменить');
  reorderCards(list,items,{
-  signal:viewListeners.signal,hint,status,pickHint:tr('Выбери новую позицию'),
+  signal:viewListeners.signal,status,undo,
   onChange:()=>{if(!plan)persistSession()}
  });
- return h('div',{class:'exercise-order'},status,list);
+ return h('div',{class:'exercise-order'},h('div',{class:'order-hint'},status,undo),list);
 }
 function dragHandle(name){
- return h('button',{class:'drag-handle',type:'button','aria-label':tr('Переместить')+' · '+tr(name),
-  'aria-pressed':'false','aria-keyshortcuts':'ArrowUp ArrowDown Home End'},
+ return h('span',{class:'drag-handle',role:'spinbutton',tabindex:0,'aria-label':tr('Переместить')+' · '+tr(name),
+  'aria-valuemin':1,'aria-keyshortcuts':'ArrowUp ArrowDown Home End'},
   h('span',{'aria-hidden':'true'}));
 }
 function planExercise(name){

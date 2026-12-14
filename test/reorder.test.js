@@ -1,7 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropIndex } from '../public/js/reorder.js';
+import { dropIndex, movedBeforeHold } from '../public/js/reorder.js';
 import { planFromLog } from '../public/js/journal.js';
+
+test('swiping before the 700 ms hold cancels even with delayed event delivery', () => {
+  for (const pointerType of ['touch', 'mouse', 'pen']) {
+    const start = { pointerType, clientX: 120, clientY: 210, timeStamp: 75 };
+    const swipe = { clientX: 120, clientY: 310, timeStamp: 774 };
+    assert.ok(movedBeforeHold(start, swipe, false));
+    assert.ok(movedBeforeHold(start, swipe, true));
+    assert.equal(movedBeforeHold(start, { ...swipe, timeStamp: 775 }, true), false);
+    assert.ok(movedBeforeHold(start, { ...swipe, timeStamp: 790 }, false));
+  }
+});
+
+test('small finger movements are tolerated while sideways swipes cancel the hold', () => {
+  const start = { pointerType: 'touch', clientX: 100, clientY: 200, timeStamp: 0 };
+  const jitter = { clientX: 106, clientY: 205, timeStamp: 400 };
+  assert.equal(movedBeforeHold(start, jitter, false), false);
+  assert.ok(movedBeforeHold({ ...start, pointerType: 'mouse' }, jitter, false));
+  assert.ok(movedBeforeHold(start, { ...jitter, clientX: 120 }, false));
+});
 
 test('a card moves past neighbours in either direction and stays within the list', () => {
   const bounds = [0, 110, 220, 330].map(top => ({ top, bottom: top + 100, height: 100 }));

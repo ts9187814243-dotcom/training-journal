@@ -13,35 +13,55 @@ export function dropIndex(bounds, from, delta) {
   return to;
 }
 
-export function reorderCards(list, items, { signal, onChange, hint, pickHint, status }) {
+const HOLD_MS = 700;
+
+// A busy browser may deliver a swipe after the hold timer has already fired.
+// Check the event timestamps too, so a delayed swipe cannot move a card.
+export function movedBeforeHold(start, event, active) {
+  if (active && event.timeStamp - start.timeStamp >= HOLD_MS) return false;
+  const distance = Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY);
+  return distance > (start.pointerType === 'mouse' ? 5 : 10);
+}
+
+export function reorderCards(list, items, { signal, onChange, status, undo }) {
   const handle = card => card.querySelector('.drag-handle');
   const index = card => Array.prototype.indexOf.call(list.children, card);
-  const title = card => card.querySelector('.exercise-name').textContent;
-  let selected = null;
+  const hint = status.textContent;
+  let previous = null;
   let drag = null;
-  let ignoreClick = false;
 
-  function select(card) {
-    if (selected) handle(selected).setAttribute('aria-pressed', 'false');
-    selected = card;
-    if (card) handle(card).setAttribute('aria-pressed', 'true');
-    status.textContent = card ? title(card) + ' · ' + pickHint : hint;
+  function updatePositions() {
+    Array.from(list.children).forEach((card, i) => {
+      handle(card).setAttribute('aria-valuenow', i + 1);
+      handle(card).setAttribute('aria-valuemax', items.length);
+    });
   }
+  updatePositions();
+  list.style.setProperty('--hold-time', HOLD_MS + 'ms');
 
-  function move(card, to, focus) {
+  function move(card, to, focus, restoring = false) {
     const from = index(card);
-    select(null);
     if (to < 0 || to >= items.length || from === to) return;
     const target = list.children[to];
     items.splice(to, 0, ...items.splice(from, 1));
     list.insertBefore(card, from < to ? target.nextSibling : target);
+    updatePositions();
     onChange();
+
+    // Keep references to the live card, never a snapshot of its editable sets.
+    previous = restoring ? null : { card, from };
+    undo.hidden = restoring;
+    status.textContent = restoring ? hint :
+      (to + 1) + ' / ' + items.length + ' · ' + card.querySelector('.exercise-name').textContent;
     if (focus) {
       handle(card).focus({preventScroll:true});
       handle(card).scrollIntoView({block:'nearest'});
-      status.textContent = title(card) + ' · ' + (to + 1) + ' / ' + items.length;
     }
   }
+
+  undo.addEventListener('click', () => {
+    if (previous && !drag) move(previous.card, previous.from, true, true);
+  });
 
   function preview() {
     const { bounds, from, cards, startY, y } = drag;
@@ -76,9 +96,9 @@ export function reorderCards(list, items, { signal, onChange, hint, pickHint, st
   }
 
   function begin() {
-    select(null);
+    if (!drag || document.hidden || scrollY !== drag.startScroll) return finish(false);
     drag.active = true;
-    ignoreClick = true;
+    drag.card.classList.remove('is-holding');
     drag.cards = [...list.children];
     drag.bounds = drag.cards.map(el => el.getBoundingClientRect());
     drag.gap = drag.bounds[1].top - drag.bounds[0].bottom;
@@ -97,6 +117,7 @@ export function reorderCards(list, items, { signal, onChange, hint, pickHint, st
     const { card, active, cards, to, pointerId, target } = drag;
     drag = null;
     if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
+    card.classList.remove('is-holding');
     if (!active) return;
     list.classList.remove('is-sorting');
     card.classList.remove('is-dragging');
@@ -104,39 +125,38 @@ export function reorderCards(list, items, { signal, onChange, hint, pickHint, st
     if (commit) move(card, to, false);
   }
 
-  // The grip is immediate. A short swipe elsewhere still scrolls the page.
+  // Swiping anywhere, including over the grip, scrolls until the hold completes.
   list.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0 || drag) return;
-    ignoreClick = false;
     const target = event.target;
-    if (!target.closest('.drag-area') || target.closest('button:not(.drag-handle),input')) return;
+    if (!target.closest('.drag-area') || target.closest('button,input')) return;
     const card = target.closest('.sort-card');
     const from = index(card);
-    const wait = event.pointerType === 'touch' && !target.closest('.drag-handle');
-    drag = { card, target, from, to:from, pointerId:event.pointerId, y:event.clientY,
-      startY:event.clientY + scrollY, wait };
     target.setPointerCapture(event.pointerId);
-    if (wait) drag.hold = setTimeout(begin, 350);
+    drag = {
+      card, target, from, to:from, pointerId:event.pointerId, y:event.clientY,
+      start:event, startY:event.clientY + scrollY, startScroll:scrollY,
+      hold:setTimeout(begin, HOLD_MS)
+    };
+    card.classList.add('is-holding');
   });
   list.addEventListener('touchmove', event => {
     if (drag?.active && event.cancelable) event.preventDefault();
   }, {passive:false});
   list.addEventListener('pointermove', event => {
     if (drag?.pointerId !== event.pointerId) return;
+    if (movedBeforeHold(drag.start, event, drag.active)) return finish(false);
     drag.y = event.clientY;
-    if (Math.abs(drag.y + scrollY - drag.startY) >= 5) drag.moved = true;
-    if (!drag.active && drag.moved) {
-      if (drag.wait) return finish(false);
-      begin();
-    }
+    const dy = drag.y + scrollY - drag.startY;
+    if (drag.active && Math.abs(dy) >= 5) drag.moved = true;
   });
   list.addEventListener('pointerup', event => {
     if (drag?.pointerId !== event.pointerId) return;
-    if (drag.active) {
+    if (drag.active && drag.moved) {
       drag.y = event.clientY;
       preview();
     }
-    finish(true);
+    finish(drag.moved);
   });
   list.addEventListener('lostpointercapture', event => {
     if (drag?.pointerId === event.pointerId) finish(false);
@@ -151,15 +171,6 @@ export function reorderCards(list, items, { signal, onChange, hint, pickHint, st
     if (drag) event.preventDefault();
   });
 
-  // Two taps or keyboard controls provide an alternative to holding a pointer.
-  list.addEventListener('click', event => {
-    if (ignoreClick && event.detail) return;
-    if (event.target.closest('button:not(.drag-handle)')) return;
-    if (!event.target.closest('.drag-area')) return;
-    const card = event.target.closest('.sort-card');
-    if (selected) move(selected, index(card), true);
-    else select(card);
-  });
   list.addEventListener('keydown', event => {
     if (drag || !event.target.closest('.drag-handle')) return;
     const card = event.target.closest('.sort-card');
@@ -169,16 +180,14 @@ export function reorderCards(list, items, { signal, onChange, hint, pickHint, st
     event.preventDefault();
     move(card, to, true);
   });
-  function cancel() {
-    finish(false);
-    if (selected) select(null);
-  }
+  const cancel = () => finish(false);
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') cancel();
   }, {signal});
   document.addEventListener('pointerdown', event => {
-    if (selected && (!list.contains(event.target) || !event.target.closest('.drag-area'))) select(null);
-  }, {signal});
+    if (drag && drag.pointerId !== event.pointerId) cancel();
+  }, {signal, capture:true});
+  document.addEventListener('visibilitychange', cancel, {signal});
   window.addEventListener('blur', cancel, {signal});
   signal.addEventListener('abort', cancel, {once:true});
 }
