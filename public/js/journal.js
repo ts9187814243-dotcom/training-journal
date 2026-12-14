@@ -30,6 +30,31 @@ export function clockText(seconds) {
   return (hours ? hours + ':' : '') + pad(minutes) + ':' + pad(seconds % 60);
 }
 
+// Logs are chronological. For an edit, only earlier sessions on that day count.
+export function exerciseHistory(logs, name, date, editing, limit = 5) {
+  const history = [];
+  const current = editing?.editing ? logs.findIndex(log => editing.id != null
+    ? log.id === editing.id : JSON.stringify(log) === editing.original) : -1;
+  for (let i = logs.length - 1; i >= 0 && history.length < limit; i--) {
+    const log = logs[i];
+    if (log.date > date || i === current ||
+        (current >= 0 && i > current && log.date === date && logs[current].date === date)) continue;
+    const entry = log.entries.find(item => item.ex === name && item.sets.length);
+    if (entry) history.push({ date: log.date, name: log.name, entry });
+  }
+  return history;
+}
+
+export const restOptions = [0, 30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 300];
+
+export function exerciseRest(settings, name) {
+  const overrides = settings.exerciseRest;
+  if (overrides && Object.hasOwn(overrides, name) && restOptions.includes(overrides[name])) {
+    return overrides[name];
+  }
+  return Number(settings.rest) > 0 ? Number(settings.rest) : 0;
+}
+
 // Keep only the prescription. Notes, timers and feedback belong to the log.
 export function planFromLog(log) {
   const grouped = new Map();
@@ -77,7 +102,11 @@ export function sessionEntries(entries, completedOnly = false) {
       }
       sets.push({ w: parsed.w, r: parsed.r });
     }
-    if (sets.length) result.push({ ...entry, sets });
+    if (sets.length) {
+      const { collapsed, note, ...saved } = entry;
+      if (note?.trim()) saved.note = note.trim();
+      result.push({ ...saved, sets });
+    }
   }
   if (!result.length) throw new Error(completedOnly
     ? 'Отметь хотя бы один выполненный подход.'
@@ -104,7 +133,8 @@ export function validSession(item) {
   }
   return item && typeof item.name === 'string' && validDate(item.date) &&
     Array.isArray(item.entries) && item.entries.every(entry =>
-      typeof entry?.ex === 'string' && Array.isArray(entry.sets) &&
+      typeof entry?.ex === 'string' && (entry.note == null || typeof entry.note === 'string') &&
+      Array.isArray(entry.sets) &&
       entry.sets.every(set => set && typeof set === 'object' && !Array.isArray(set)));
 }
 
@@ -136,6 +166,8 @@ export function readBackup(text) {
     point.w = Number(point.w);
   }
   if (settings.language && !['ru','de','en','es','hi','fr','ja','zh'].includes(settings.language)) invalid();
+  if (settings.exerciseRest != null && (!object(settings.exerciseRest) ||
+    !Object.values(settings.exerciseRest).every(value => restOptions.includes(value)))) invalid();
   if (settings.calendarPlans && (!object(settings.calendarPlans) ||
     !Object.entries(settings.calendarPlans).every(([day, item]) => validDate(day) && typeof item?.name === 'string'))) invalid();
   const byDate = (a, b) => a.date.localeCompare(b.date);

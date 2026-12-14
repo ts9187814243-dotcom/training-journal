@@ -1,9 +1,61 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  clockText, dateOffset, elapsedMs, kilograms, readBackup, sessionEntries,
+  clockText, dateOffset, elapsedMs, exerciseHistory, exerciseRest, kilograms, readBackup, sessionEntries,
   setWeight, validSession, weightValue, workoutStats
 } from '../public/js/journal.js';
+
+test('exercise history uses the workout date, excludes later same-day edits and keeps the five most recent results', () => {
+  const logs = Array.from({length: 8}, (_, i) => ({
+    id: i, date: '2026-12-0' + (i + 1), name: 'Day ' + i,
+    entries: [{ ex: 'Bench', sets: [{ w: 50, r: i + 1 }], note: 'Seat ' + i }]
+  }));
+  logs[5].date = logs[6].date;
+  logs[4].entries[0].ex = 'Row';
+  const notes = current => exerciseHistory(logs, 'Bench', '2026-12-07', current).map(x => x.entry.note);
+  assert.deepEqual(notes(), ['Seat 6','Seat 5','Seat 3','Seat 2','Seat 1']);
+  assert.deepEqual(notes({ editing: true, id: 5 }), ['Seat 3','Seat 2','Seat 1','Seat 0']);
+  assert.deepEqual(notes({ editing: true, id: 6 }), ['Seat 5','Seat 3','Seat 2','Seat 1','Seat 0']);
+  assert.deepEqual(exerciseHistory(logs, 'Bench', '2026-11-30'), []);
+});
+
+test('exercise notes belong to saved exercises and folding belongs only to the draft', () => {
+  const entries = [
+    { ex: 'Row', sets: [{ r: 8, done: true }], note: '  Seat 5 ', collapsed: true },
+    { ex: 'Bench', sets: [{ w: 40, r: 5 }], note: 'Skipped' },
+    { ex: 'Dips', sets: [{ r: 6, done: true }], note: '   ' }
+  ];
+  assert.deepEqual(sessionEntries(entries, true), [
+    { ex: 'Row', sets: [{ w: 0, r: 8 }], note: 'Seat 5' },
+    { ex: 'Dips', sets: [{ w: 0, r: 6 }] }
+  ]);
+  assert.ok(entries[0].collapsed);
+});
+
+test('exercise rest can inherit the profile setting, override it or turn off', () => {
+  const settings = { rest: 90, exerciseRest: { Bench: 180, Dips: 0 } };
+  assert.equal(exerciseRest(settings, 'Dips'), 0);
+  assert.equal(exerciseRest(settings, 'Row'), 90);
+  assert.equal(exerciseRest(settings, 'toString'), 90);
+  settings.rest = null;
+  assert.equal(exerciseRest(settings, 'Row'), 0);
+  assert.equal(exerciseRest(settings, 'Bench'), 180);
+});
+
+test('backups preserve exercise notes and rest times and reject invalid values', () => {
+  const entry = { ex: 'Bench', sets: [{ w: 40, r: 7 }], note: 'Pause 1 s' };
+  const settings = { exerciseRest: { Bench: 150 } };
+  const restore = () => readBackup(JSON.stringify({
+    workouts: [], logs: [{ date: '2026-12-07', name: 'A', entries: [entry] }], settings
+  }));
+  assert.deepEqual(restore().logs[0].entries[0], entry);
+  assert.deepEqual(restore().settings.exerciseRest, settings.exerciseRest);
+  entry.note = {};
+  assert.throws(restore);
+  entry.note = '';
+  settings.exerciseRest.Bench = -1;
+  assert.throws(restore);
+});
 
 test('pounds survive typing, duplicating a set, switching units and saving once', () => {
   const set = { input: '100,5', units: 'lb', w: kilograms('100,5', 'lb'), r: '7' };

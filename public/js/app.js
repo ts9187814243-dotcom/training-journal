@@ -1,5 +1,5 @@
 import { reorderCards } from './reorder.js';
-import { planFromLog, clockText, elapsedMs, workoutStats, dateOffset, kilograms, readBackup, sessionEntries, setWeight, validSession, weightValue } from './journal.js';
+import { exerciseHistory, exerciseRest, restOptions, planFromLog, clockText, elapsedMs, workoutStats, dateOffset, kilograms, readBackup, sessionEntries, setWeight, validSession, weightValue } from './journal.js';
 import { calendarStats } from './calendar.js';
 import { renderCoachMessage } from './coach-renderer.js';
 import { MUSCLE_GROUPS, getExerciseMuscleContributions } from './muscle-analytics.js';
@@ -264,7 +264,12 @@ Object.assign(WORDS.en,{
  'Отмечай подходы галочкой. В историю попадут только отмеченные.':'Check off completed sets. Only checked sets go into your history.',
  'Не войдут в историю без отметки':'Unchecked sets excluded','Выполнено':'Completed','Готово':'Done',
  'Убрать 15 секунд':'Subtract 15 seconds','Добавить 15 секунд':'Add 15 seconds','Завершить отдых':'End rest',
- 'Удалить упражнение с выполненными подходами?':'Remove this exercise and its completed sets?',
+ 'Удалить упражнение и его данные?':'Remove this exercise and all its data?',
+ 'История':'History','Заметка':'Note','Заметка к упражнению':'Exercise note',
+ 'Техника, настройки тренажёра, ощущения':'Form, machine settings, how it felt',
+ 'Автоотдых для этого упражнения во всех тренировках':'Automatic rest for this exercise in all workouts',
+ 'По умолчанию':'Default','Выкл.':'Off','Свернуть':'Collapse','Развернуть':'Expand',
+ 'Заметки к упражнениям без сохранённых подходов не войдут в историю.':'Notes for exercises without saved sets will be excluded.',
  'Вес, подход':'Weight, set','Повторы, подход':'Reps, set','Проверь вес':'Check the weight',
  'Укажи целое число повторов':'Enter a whole number of reps','Переместить':'Move',
  'Отметь хотя бы один выполненный подход.':'Check off at least one set.','Время':'Time','Подходы':'Sets','Объём':'Volume',
@@ -315,7 +320,17 @@ const SESSION_WORDS={
  'Убрать 15 секунд':['15 Sekunden abziehen','减少15秒','15秒短縮','Retirer 15 secondes','15 सेकंड घटाएँ','Restar 15 segundos'],
  'Добавить 15 секунд':['15 Sekunden hinzufügen','增加15秒','15秒延長','Ajouter 15 secondes','15 सेकंड जोड़ें','Añadir 15 segundos'],
  'Завершить отдых':['Pause beenden','结束休息','休憩終了','Terminer le repos','आराम समाप्त करें','Finalizar descanso'],
- 'Удалить упражнение с выполненными подходами?':['Übung mit erledigten Sätzen löschen?','删除此动作和已完成的组？','完了済みのセットも含めて削除しますか？','Supprimer cet exercice et les séries terminées ?','व्यायाम और पूरे किए गए सेट हटाएँ?','¿Eliminar el ejercicio y sus series completadas?']
+ 'Удалить упражнение и его данные?':['Übung und alle ihre Daten entfernen?','删除该动作及其所有数据？','種目とデータを削除しますか？','Supprimer cet exercice et ses données ?','व्यायाम और उसका डेटा हटाएँ?','¿Eliminar el ejercicio y sus datos?'],
+ 'История':['Verlauf','历史记录','履歴','Historique','इतिहास','Historial'],
+ 'Заметка':['Notiz','笔记','メモ','Note','नोट','Nota'],
+ 'Заметка к упражнению':['Übungsnotiz','动作笔记','種目メモ','Note sur cet exercice','व्यायाम का नोट','Nota del ejercicio'],
+ 'Техника, настройки тренажёра, ощущения':['Technik, Geräteeinstellungen, Gefühl','动作技巧、器械设置、感受','フォーム、マシン設定、感想','Technique, réglages, sensations','तकनीक, मशीन की सेटिंग, अनुभव','Técnica, ajustes de la máquina, sensaciones'],
+ 'Автоотдых для этого упражнения во всех тренировках':['Automatische Pause für diese Übung in allen Trainings','所有训练中此动作的自动休息时间','すべてのトレーニングでこの種目に適用する自動休憩','Repos automatique pour cet exercice dans toutes les séances','सभी वर्कआउट में इस व्यायाम के लिए स्वतः आराम','Descanso automático para este ejercicio en todas las sesiones'],
+ 'По умолчанию':['Standard','默认','デフォルト','Par défaut','डिफ़ॉल्ट','Predeterminado'],
+ 'Выкл.':['Aus','关闭','オフ','Non','बंद','No'],
+ 'Свернуть':['Einklappen','收起','折りたたむ','Réduire','समेटें','Contraer'],
+ 'Развернуть':['Ausklappen','展开','展開','Développer','विस्तार करें','Expandir'],
+ 'Заметки к упражнениям без сохранённых подходов не войдут в историю.':['Notizen zu Übungen ohne gespeicherte Sätze werden nicht gespeichert.','没有已保存组的动作笔记不会保存。','セットを保存しない種目のメモは履歴に残りません。','Les notes des exercices sans séries enregistrées seront exclues.','जिन व्यायामों का कोई सेट नहीं सहेजा गया, उनके नोट नहीं सहेजे जाएँगे।','Se omitirán las notas de ejercicios sin series guardadas.']
 };
 for(const [key,translations] of Object.entries(SESSION_WORDS)){
  ['de','zh','ja','fr','hi','es'].forEach((lang,i)=>{WORDS[lang][key]=translations[i]});
@@ -325,6 +340,7 @@ const tr=t=>{
  return dict&&Object.hasOwn(dict,t)?dict[t]:t;
 };
 function translateTextNode(node,dict){
+ if(node.parentElement?.classList.contains('exercise-memo'))return;
  const raw=node.nodeValue;
  const key=raw.trim();
  if(!key||!Object.hasOwn(dict,key))return;
@@ -465,8 +481,11 @@ function h(t,a,...c){const e=document.createElement(t);for(const k in a||{}){con
 let tab='plans',draft=null,sess=restoreSession(),sel=null,err='';
 let fresh=false;const go=(t,showLibrary=false)=>{libraryOpen=showLibrary;tab=t;if(t==='profile')settingsOpen=false;err='';fresh=true;render();window.scrollTo(0,0)};
 const e1=(w,r)=>w*(1+r/30);
-const lastSets=(ex,date=sess?.date||today())=>{for(let i=S.logs.length-1;i>=0;i--){if(S.logs[i].date>date||sess?.editing&&sess.id===S.logs[i].id)continue;const en=S.logs[i].entries.find(x=>x.ex===ex);if(en)return en.sets.map(s=>({w:s.w,r:s.r}))}return [{w:'',r:''}]};
-const progressionHint=ex=>{for(let i=S.logs.length-1;i>=0;i--){if(S.logs[i].date>sess.date||sess.editing&&sess.id===S.logs[i].id)continue;const entry=S.logs[i].entries.find(x=>x.ex===ex);if(!entry)continue;const feeling=entry.feeling;if(feeling==='easy')return 'В прошлый раз было легко — попробуй добавить 1 повтор в одном-двух подходах. Если повторы уже даются уверенно, можно немного повысить вес.';if(feeling==='hard')return 'В прошлый раз было тяжело — пока не повышай вес. Сначала попробуй выполнить прошлый объём увереннее или немного сократи повторы.';if(feeling==='normal')return 'В прошлый раз нагрузка была комфортной — попробуй повторить результат и постепенно улучшить повторы.';return 'Ориентир: повтори прошлый результат и оцени сложность упражнения после подходов.'}return 'Начни с комфортного веса и подбери нагрузку по ощущениям.'};
+function lastSets(ex,date=sess?.date||today()){
+ const recent=exerciseHistory(S.logs,ex,date,sess,1)[0];
+ return recent?recent.entry.sets.map(({w,r})=>({w,r})):[{w:'',r:''}];
+}
+const progressionHint=feeling=>{if(feeling==='easy')return 'В прошлый раз было легко — попробуй добавить 1 повтор в одном-двух подходах. Если повторы уже даются уверенно, можно немного повысить вес.';if(feeling==='hard')return 'В прошлый раз было тяжело — пока не повышай вес. Сначала попробуй выполнить прошлый объём увереннее или немного сократи повторы.';if(feeling==='normal')return 'В прошлый раз нагрузка была комфортной — попробуй повторить результат и постепенно улучшить повторы.';return 'Ориентир: повтори прошлый результат и оцени сложность упражнения после подходов.'};
 
 const EX=[
 ['Жим штанги лёжа','Грудь','Штанга','bench'],['Жим гантелей лёжа','Грудь','Гантели','dbbench'],['Жим штанги на наклонной скамье','Грудь','Штанга','incline'],['Жим гантелей на наклонной скамье','Грудь','Гантели','dbincline'],['Отжимания от пола','Грудь','Свой вес','pushup'],['Отжимания с широкой постановкой рук','Грудь','Свой вес','widepush'],['Сведение рук в тренажёре «бабочка»','Грудь','Тренажёр','pecdeck'],['Сведение рук в кроссовере','Грудь','Блок','crossover'],['Жим в тренажёре на грудь','Грудь','Тренажёр','chestmachine'],['Пуловер с гантелью','Спина','Гантели','pullover'],
@@ -719,11 +738,11 @@ function workoutDatePicker(){
   const head=h('div',{class:'workout-calendar-head'},h('button',{type:'button',class:'calendar-nav','aria-label':'Предыдущий месяц',onclick:()=>{month.setMonth(month.getMonth()-1);draw()}},'‹'),h('strong',{},month.toLocaleDateString(locale(),{month:'long',year:'numeric'})),h('button',{type:'button',class:'calendar-nav','aria-label':'Следующий месяц',onclick:()=>{month.setMonth(month.getMonth()+1);draw()}},'›'));
   const week=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(x=>h('span',{class:'calendar-weekday'},x)),cells=[];
   for(let i=0;i<first;i++)cells.push(h('span',{class:'calendar-empty'}));
-  for(let d=1;d<=days;d++){const value=y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');cells.push(h('button',{type:'button',class:'calendar-day'+(value===selected?' selected':'')+(value===today()?' today':''),'aria-pressed':String(value===selected),onclick:()=>{selected=value;sess.date=value;persistSession();update();panel.hidden=true;trigger.setAttribute('aria-expanded','false');draw()}},String(d)))}
+  for(let d=1;d<=days;d++){const value=y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');cells.push(h('button',{type:'button',class:'calendar-day'+(value===selected?' selected':'')+(value===today()?' today':''),'aria-pressed':String(value===selected),onclick:()=>{sess.date=value;render()}},String(d)))}
   const manual=h('div',{class:'calendar-manual'},
    h('label',{},'Или введите дату вручную',h('input',{type:'text',inputmode:'numeric',placeholder:'ДД.ММ.ГГГГ',maxlength:10,value:selected.split('-').reverse().join('.'),class:'calendar-manual-input'})),
-   h('button',{type:'button',class:'calendar-manual-apply',onclick:()=>{const raw=manual.querySelector('input').value.trim();const m=raw.match(/^(\d{1,2})[.\\/-](\d{1,2})[.\\/-](\d{4})$/);if(!m){manual.querySelector('input').setCustomValidity('Введите дату в формате ДД.ММ.ГГГГ');manual.querySelector('input').reportValidity();return}const d=new Date(+m[3],+m[2]-1,+m[1]);if(d.getFullYear()!==+m[3]||d.getMonth()!==+m[2]-1||d.getDate()!==+m[1]){manual.querySelector('input').setCustomValidity('Такой даты не существует');manual.querySelector('input').reportValidity();return}selected=m[3]+'-'+String(+m[2]).padStart(2,'0')+'-'+String(+m[1]).padStart(2,'0');sess.date=selected;persistSession();month=new Date(selected+'T12:00');month.setDate(1);update();panel.hidden=true;trigger.setAttribute('aria-expanded','false');draw()}},'Применить'));
-  panel.replaceChildren(head,h('div',{class:'workout-calendar-grid'},...week,...cells),h('button',{type:'button',class:'calendar-today',onclick:()=>{selected=today();sess.date=selected;persistSession();month=new Date(selected+'T12:00');month.setDate(1);update();panel.hidden=true;trigger.setAttribute('aria-expanded','false');draw()}},'Сегодня'),manual);
+   h('button',{type:'button',class:'calendar-manual-apply',onclick:()=>{const raw=manual.querySelector('input').value.trim();const m=raw.match(/^(\d{1,2})[.\\/-](\d{1,2})[.\\/-](\d{4})$/);if(!m){manual.querySelector('input').setCustomValidity('Введите дату в формате ДД.ММ.ГГГГ');manual.querySelector('input').reportValidity();return}const d=new Date(+m[3],+m[2]-1,+m[1]);if(d.getFullYear()!==+m[3]||d.getMonth()!==+m[2]-1||d.getDate()!==+m[1]){manual.querySelector('input').setCustomValidity('Такой даты не существует');manual.querySelector('input').reportValidity();return}selected=m[3]+'-'+String(+m[2]).padStart(2,'0')+'-'+String(+m[1]).padStart(2,'0');sess.date=selected;render()}},'Применить'));
+  panel.replaceChildren(head,h('div',{class:'workout-calendar-grid'},...week,...cells),h('button',{type:'button',class:'calendar-today',onclick:()=>{selected=today();sess.date=selected;render()}},'Сегодня'),manual);
  };
  trigger.addEventListener('click',()=>{panel.hidden=!panel.hidden;trigger.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)draw()});
  update();draw();wrap.append(trigger,panel);return wrap;
@@ -795,25 +814,158 @@ function toggleSessionClock(){
  }
  render();
 }
+function exerciseIcon(type){
+ const icon=h('span',{class:'exercise-icon','aria-hidden':'true'});
+ const paths={
+  note:'M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4',
+  clock:'M12 3a9 9 0 1 0 .01 0 M12 7v5l3 2',
+  fold:'M6 9l6 6 6-6',
+  trash:'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7'
+ };
+ icon.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[type]+'"/></svg>';
+ return icon;
+}
+function exerciseMemo(text){
+ const node=h('p',{class:'exercise-memo'});
+ node.textContent=text;
+ return node;
+}
+function previousWorkouts(entry){
+ const history=exerciseHistory(S.logs,entry.ex,sess.date,sess);
+ if(!history.length)return null;
+ const last=history[0];
+ const formatSets=sets=>sets.map(set=>(set.w?formatWeight(set.w)+' × ':'')+set.r).join(' · ');
+ const details=h('details',{class:'exercise-history'});
+ const summary=h('summary',{},
+  h('span',{class:'prior-caption'},tr('Прошлый результат')+' · '+fd(last.date),
+   h('span',{},'История',exerciseIcon('fold'))),
+  h('strong',{},formatSets(last.entry.sets)));
+ if(last.entry.note)summary.append(exerciseMemo(last.entry.note));
+ details.append(summary);
+ // Build the full list only when the athlete asks for it.
+ details.addEventListener('toggle',()=>{
+  if(!details.open||details.childElementCount>1)return;
+  const panel=h('div',{class:'recent-sessions'});
+  for(const {date,name,entry:past} of history){
+   const when=new Date(date+'T12:00').toLocaleDateString(S.settings.language,{day:'numeric',month:'short',year:'numeric'});
+   panel.append(h('div',{class:'recent-session'},
+    h('div',{},h('time',{datetime:date},when),h('span',{},name)),
+    h('strong',{},formatSets(past.sets)),
+    past.feeling&&h('small',{},({easy:'Легко',normal:'Нормально',hard:'Тяжело'})[past.feeling]),
+    past.note&&exerciseMemo(past.note)));
+  }
+  details.append(panel);
+ });
+ return h('div',{},details,last.entry.feeling&&h('p',{class:'workout-progression-hint'},progressionHint(last.entry.feeling)));
+}
+function exerciseTools(entry){
+ const name=entry.ex;
+ const group=h('div',{class:'exercise-tools'});
+ const tools=h('div',{class:'exercise-actions'});
+ const notePanel=h('div',{class:'entry-note',hidden:true});
+ const noteButton=h('button',{class:'entry-note-button',type:'button','aria-expanded':'false',
+  'aria-label':tr('Заметка')+' · '+tr(name),onclick:()=>showNote(notePanel.hidden,true)},
+  exerciseIcon('note'),'Заметка');
+ function showNote(open,focus){
+  if(open&&!notePanel.firstChild){
+   const field=h('textarea',{rows:2,maxlength:600,'aria-label':tr('Заметка к упражнению')+' · '+tr(name),
+    placeholder:'Техника, настройки тренажёра, ощущения',oninput:()=>{
+     entry.note=field.value;
+     noteButton.classList.toggle('has-note',Boolean(entry.note.trim()));
+    }});
+   field.value=entry.note||'';
+   notePanel.append(field);
+  }
+  noteButton.setAttribute('aria-expanded',String(open));
+  notePanel.hidden=!open;
+  if(open&&focus)notePanel.firstChild.focus();
+ }
+ if(entry.note){
+  noteButton.classList.add('has-note');
+  showNote(true,false);
+ }
+ tools.append(noteButton);
+ group.append(tools,notePanel);
+ if(sess.editing)return group;
+
+ const restPanel=h('div',{class:'rest-options',hidden:true});
+ const label=seconds=>seconds?clockText(seconds):tr('Выкл.');
+ const restButton=h('button',{class:'entry-rest-button',type:'button','aria-expanded':'false',onclick:()=>{
+  restPanel.hidden=!restPanel.hidden;
+  restButton.setAttribute('aria-expanded',String(!restPanel.hidden));
+  if(!restPanel.hidden)drawOptions();
+ }});
+ function updateRestLabel(){
+  const seconds=exerciseRest(S.settings,name);
+  const text=tr('Отдых')+' '+label(seconds);
+  restButton.replaceChildren(exerciseIcon('clock'),text);
+  restButton.setAttribute('aria-label',text+' · '+tr(name));
+  restButton.classList.toggle('custom-rest',Object.hasOwn(S.settings.exerciseRest||{},name));
+ }
+ function choose(value){
+  const previous=S.settings.exerciseRest;
+  const next={...previous,[name]:value};
+  if(value==null)delete next[name];
+  S.settings.exerciseRest=next;
+  if(!save()){
+   S.settings.exerciseRest=previous;
+   return;
+  }
+  updateRestLabel();
+  restPanel.hidden=true;
+  restButton.setAttribute('aria-expanded','false');
+  restButton.focus({preventScroll:true});
+ }
+ function drawOptions(){
+  const values=S.settings.exerciseRest||{};
+  const current=Object.hasOwn(values,name)?values[name]:null;
+  const choices=h('div',{class:'rest-choices'});
+  for(const value of [null,...restOptions]){
+   choices.append(h('button',{type:'button','aria-pressed':String(current===value),onclick:()=>choose(value)},
+    value==null?tr('По умолчанию')+' · '+label(Number(S.settings.rest)):label(value)));
+  }
+  restPanel.replaceChildren(h('p',{},'Автоотдых для этого упражнения во всех тренировках'),choices);
+ }
+ updateRestLabel();
+ tools.append(restButton);
+ group.append(restPanel);
+ return group;
+}
 function exerciseCard(entry){
  const timed=Boolean(sess.timer);
- const previous=lastSets(entry.ex);
+ const body=h('div',{class:'exercise-body'});
+ const count=h('small',{class:'exercise-count'});
+ const fold=h('button',{class:'exercise-fold',type:'button',onclick:()=>{
+  entry.collapsed=!entry.collapsed;
+  updateHeader();
+  persistSession();
+ }},exerciseIcon('fold'));
+ function updateHeader(){
+  const total=entry.sets.length;
+  const done=entry.sets.filter(set=>set.done).length;
+  const complete=timed&&total>0&&done===total;
+  const closed=Boolean(entry.collapsed);
+  body.hidden=closed;
+  count.hidden=!closed&&!timed;
+  count.classList.toggle('complete',complete);
+  count.textContent=(complete?'✓ '+tr('Готово'):tr('Подходы'))+' · '+(timed?done+' / ':'')+total;
+  fold.setAttribute('aria-expanded',String(!closed));
+  fold.setAttribute('aria-label',tr(closed?'Развернуть':'Свернуть')+' · '+tr(entry.ex));
+ }
+ updateHeader();
  const rows=h('div',{class:'set-list'},
   h('div',{class:'set-line set-head'},h('span',{},'№'),h('span',{},tr('Вес')+', '+weightUnit()),h('span',{},'Повторы'),
    timed&&h('span',{},'Готово')));
  const multiple=sess.entries.length>1;
  const card=h('article',{class:'card workout-exercise-card sort-card'},
   h('div',{class:'exercise-header'+(multiple?' drag-area':'')},multiple&&dragHandle(entry.ex),
-   thumb(entry.ex,1),h('h3',{class:'grow exercise-name'},entry.ex),
-   h('button',{class:'x','aria-label':tr('Убрать')+' '+tr(entry.ex),onclick:()=>{
-    if(entry.sets.some(set=>set.done)&&!confirm(tr('Удалить упражнение с выполненными подходами?')))return;
-    sess.entries=sess.entries.filter(item=>item!==entry);
-    render();
-   }},'×')),
-  h('div',{class:'workout-previous'},h('span',{},'Прошлый результат'),
-   h('strong',{},previous.some(set=>set.r)?previous.map(set=>
-    (set.w?formatWeight(set.w)+' × ':'')+set.r).join(' · '):'Пока нет записей')),
-  h('p',{class:'workout-progression-hint'},progressionHint(entry.ex)),rows);
+   thumb(entry.ex,1),h('div',{class:'grow'},h('h3',{class:'exercise-name'},entry.ex),count),fold),body);
+ body.append(h('div',{class:'exercise-context'},previousWorkouts(entry),exerciseTools(entry)),rows);
+ const removeExercise=h('button',{class:'remove-exercise',type:'button','aria-label':tr('Убрать')+' '+tr(entry.ex),onclick:()=>{
+  if((entry.note?.trim()||entry.sets.some(set=>set.done||set.r||set.w))&&!confirm(tr('Удалить упражнение и его данные?')))return;
+  sess.entries=sess.entries.filter(item=>item!==entry);
+  render();
+ }},exerciseIcon('trash'));
  entry.sets.forEach((set,index)=>{
   const number=index+1;
   const weight=h('input',{type:'text',inputmode:'decimal',value:setWeight(set,S.settings.units),
@@ -844,18 +996,19 @@ function exerciseCard(entry){
      }
      set.done=!set.done;
      refresh();
+     updateHeader();
      clearSessionError();
      updateSummary(document.querySelector('.session-summary'));
-     if(set.done&&S.settings.rest>0){
-      startRest(S.settings.rest);
+     const rest=exerciseRest(S.settings,entry.ex);
+     if(set.done&&rest>0){
+      startRest(rest);
       const bar=restBar.getBoundingClientRect();
       const marked=check.getBoundingClientRect();
       if(marked.right>bar.left&&marked.left<bar.right&&marked.bottom>bar.top-10){
        window.scrollBy(0,marked.bottom-bar.top+10);
       }
      }
-     else if(!set.done)stopRest();
-     else persistSession();
+     else stopRest();
     }},'✓');
    function refresh(){
     line.classList.toggle('is-done',Boolean(set.done));
@@ -869,12 +1022,13 @@ function exerciseCard(entry){
   line.append(remove);
   rows.append(line);
  });
- card.append(h('button',{class:'b workout-add-set','aria-label':'Добавить подход',onclick:()=>{
+ body.append(h('div',{class:'set-actions'},h('button',{class:'b workout-add-set','aria-label':'Добавить подход',onclick:()=>{
   const last=entry.sets.at(-1)||{w:'',r:''};
   entry.sets.push({...last,done:false});
   render();
-  if(!timed&&S.settings.rest>0)startRest(S.settings.rest);
- }},'Добавить подход'));
+  const rest=exerciseRest(S.settings,entry.ex);
+  if(!timed&&!sess.editing&&rest>0)startRest(rest);
+ }},'Добавить подход'),removeExercise));
  return card;
 }
 
@@ -1301,7 +1455,7 @@ function historyCalendar(){
   if(!logs.length&&historySelected<=now)details.push(h('p',{class:'mut'},'В этот день тренировок не записано.'));
   logs.forEach(log=>{
    const entries=log.entries||[],sets=entries.reduce((n,e)=>n+(e.sets||[]).length,0),volume=entries.reduce((n,e)=>n+(e.sets||[]).reduce((v,x)=>v+(Number(x.w)||0)*(Number(x.r)||0),0),0);
-   const exercises=entries.map(e=>h('div',{class:'history-exercise'},h('strong',{},e.ex),h('div',{class:'history-set-list'},...(e.sets||[]).map((set,i)=>h('span',{class:'history-set-chip'},(i+1)+'. '+(set.w?formatWeight(set.w)+' × ':'')+set.r+' повт.'))),e.feeling?h('small',{class:'mut'},'Ощущение: '+({easy:'Легко',normal:'Нормально',hard:'Тяжело'}[e.feeling]||e.feeling)):null));
+   const exercises=entries.map(e=>h('div',{class:'history-exercise'},h('strong',{},e.ex),h('div',{class:'history-set-list'},...(e.sets||[]).map((set,i)=>h('span',{class:'history-set-chip'},(i+1)+'. '+(set.w?formatWeight(set.w)+' × ':'')+set.r+' повт.'))),e.feeling?h('small',{class:'mut'},'Ощущение: '+({easy:'Легко',normal:'Нормально',hard:'Тяжело'}[e.feeling]||e.feeling)):null,e.note&&exerciseMemo(e.note)));
    details.push(h('article',{class:'history-workout-card'},h('div',{class:'history-workout-summary'},h('h4',{},log.name||'Тренировка'),h('span',{},entries.length+' упражн. · '+sets+' подходов')),h('div',{class:'history-workout-stats'},
     log.durationSeconds!=null&&h('span',{class:'history-duration'},tr('Время')+' · '+clockText(log.durationSeconds)),
     h('span',{},'Объём: '+formatWeight(volume)),h('button',{class:'b',onclick:()=>editSession(log)},'Изменить'),
@@ -1549,7 +1703,9 @@ function showWorkoutFeedbackDialog(log){
    }},label);
    buttons[value]=btn;choices.append(btn);
   });
-  card.append(name,result,choices);list.append(card);
+  card.append(name,result);
+  if(entry.note)card.append(exerciseMemo(entry.note));
+  card.append(choices);list.append(card);
  });
  const back=h('button',{class:'x',type:'button',onclick:close},'К записи');
  const skip=h('button',{class:'b',type:'button',onclick:()=>finish()},'Пропустить оценки');
@@ -1592,6 +1748,9 @@ function showWorkoutFeedbackDialog(log){
  }
  const onKey=e=>{if(e.key==='Escape')close()};
  dialog.append(title,summary);
+ if(sess.entries.some(entry=>entry.note?.trim()&&!log.entries.some(saved=>saved.ex===entry.ex))){
+  dialog.append(h('p',{class:'skipped-sets'},'Заметки к упражнениям без сохранённых подходов не войдут в историю.'));
+ }
  if(skipped)dialog.append(h('p',{class:'skipped-sets'},tr('Не войдут в историю без отметки')+' · '+skipped));
  dialog.append(desc,list,h('div',{class:'confirm-actions workout-feedback-actions'},back,skip,saveBtn));overlay.append(dialog);
  overlay.addEventListener('click',e=>{if(e.target===overlay)close()});
