@@ -32,6 +32,7 @@ test('all service worker installation assets are available with the correct cont
   const files = worker.match(/const STATIC_FILES = \[([\s\S]*?)\]/)[1].matchAll(/'([^']+)'/g);
   const assets = Array.from(files, match => match[1]);
   assert.ok(assets.includes('/js/journal.js'));
+  assert.ok(assets.includes('/js/reorder.js'));
   for (const path of assets) {
     const resource = await fetch(origin + path);
     assert.equal(resource.status, 200, path);

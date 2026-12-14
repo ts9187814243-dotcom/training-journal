@@ -30,6 +30,16 @@ export function clockText(seconds) {
   return (hours ? hours + ':' : '') + pad(minutes) + ':' + pad(seconds % 60);
 }
 
+// Keep only the prescription. Notes, timers and feedback belong to the log.
+export function planFromLog(log) {
+  const grouped = new Map();
+  for (const { ex, sets } of log.entries) {
+    if (!grouped.has(ex)) grouped.set(ex, []);
+    for (const { w, r } of sets) grouped.get(ex).push({ w, r });
+  }
+  return { name: log.name, ex: [...grouped.keys()], prescriptions: Object.fromEntries(grouped) };
+}
+
 function parseSet(set) {
   const w = set.input === undefined ? Number(set.w || 0) : kilograms(set.input, set.units);
   const r = Number(set.r);
