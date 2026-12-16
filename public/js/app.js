@@ -5,6 +5,7 @@ import { exerciseHistory, exerciseRest, restOptions, planFromLog, clockText, ela
 import { calendarStats } from './calendar.js';
 import { renderCoachMessage } from './coach-renderer.js';
 import { MUSCLE_GROUPS, getExerciseMuscleContributions } from './muscle-analytics.js';
+import { writeCloudJournal } from './cloud-sync.js';
 
 const formatMuscleLoadValue=value=>{const n=Number(value);return Number.isFinite(n)?n.toLocaleString('ru-RU',{maximumFractionDigits:2}):String(value??'—')};
 const KEY='wlog-v1';
@@ -79,11 +80,9 @@ async function syncCloudData(){
    logs:S.logs,body:S.body,updated_at:updated
   };
   // Compare-and-swap: never overwrite a cloud version changed by another device.
-  const result=cloudVersion
-   ?await supabase.from('user_data').update(payload).eq('user_id',owner).eq('updated_at',cloudVersion).select('updated_at').maybeSingle()
-   :await supabase.from('user_data').insert(payload).select('updated_at').maybeSingle();
+  const result=await writeCloudJournal(supabase,owner,cloudVersion,payload);
   if(result.error)throw result.error;
-  if(!result.data){
+  if(result.conflict){
    syncConflict=true;
    setSyncMessage('Облачный журнал изменился на другом устройстве. Локальная копия сохранена; выйди и войди снова, чтобы выбрать версию.');
    return;
