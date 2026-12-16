@@ -34,7 +34,7 @@ let S,pending,cloudVersion;
  cloudVersion=stored?.sync?.version||null;
 }
 let supabase=null,authUser=null,syncTimer=null,syncMessage='Не выполнен вход — данные пока хранятся в этом браузере.';
-let revision=0,writing=false;
+let revision=0,writing=false,syncConflict=false;
 function setSyncMessage(message){
  syncMessage=message;
  const status=document.getElementById('cloud-status');
@@ -68,19 +68,28 @@ function save(){
  return true;
 }
 async function syncCloudData(){
- if(writing||!authUser||!supabase||!pending)return;
+ if(writing||syncConflict||!authUser||!supabase||!pending)return;
  const owner=authUser.id;
  const version=revision;
  writing=true;
  try{
   const updated=new Date().toISOString();
-  const {error}=await supabase.from('user_data').upsert({
+  const payload={
    user_id:owner,profile:S.profile,settings:S.settings,workouts:S.workouts,
    logs:S.logs,body:S.body,updated_at:updated
-  });
-  if(error)throw error;
+  };
+  // Compare-and-swap: never overwrite a cloud version changed by another device.
+  const result=cloudVersion
+   ?await supabase.from('user_data').update(payload).eq('user_id',owner).eq('updated_at',cloudVersion).select('updated_at').maybeSingle()
+   :await supabase.from('user_data').insert(payload).select('updated_at').maybeSingle();
+  if(result.error)throw result.error;
+  if(!result.data){
+   syncConflict=true;
+   setSyncMessage('Облачный журнал изменился на другом устройстве. Локальная копия сохранена; выйди и войди снова, чтобы выбрать версию.');
+   return;
+  }
   if(authUser?.id!==owner)return;
-  cloudVersion=updated;
+  cloudVersion=result.data.updated_at||updated;
   if(version===revision){
    pending=false;
    setSyncMessage('Синхронизировано с облаком');
@@ -131,6 +140,7 @@ async function setAuthenticatedUser(user){
  }
  localOwner=user.id;
  authUser=user;
+ syncConflict=false;
  pending=!data||resume;
  storeJournal();
  if(!sameUser){
@@ -147,6 +157,7 @@ function signedOut(){
  revision++;
  clearTimeout(syncTimer);
  authUser=null;
+ syncConflict=false;
  localOwner=null;
  pending=false;
  cloudVersion=null;
