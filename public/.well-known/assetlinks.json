@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.trainingjournal.mobile",
+      "sha256_cert_fingerprints": [
+        "76:B3:3A:20:91:02:10:94:AF:B0:71:C0:B3:CB:37:52:E8:B5:A3:B1:9E:EF:83:B7:FC:15:96:3D:D7:FF:43:54"
+      ]
+    }
+  }
+]

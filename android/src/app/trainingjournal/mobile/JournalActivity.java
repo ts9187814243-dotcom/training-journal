@@ -1,0 +1,92 @@
+package app.trainingjournal.mobile;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.Toast;
+
+import androidx.browser.customtabs.CustomTabsClient;
+import androidx.browser.customtabs.CustomTabsServiceConnection;
+import androidx.browser.customtabs.CustomTabsSession;
+import androidx.browser.trusted.TrustedWebActivityIntentBuilder;
+
+public final class JournalActivity extends Activity {
+    private static final Uri JOURNAL = Uri.parse("https://training-journal-3vk.pages.dev/");
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean bound;
+    private boolean opened;
+
+    private final CustomTabsServiceConnection connection = new CustomTabsServiceConnection() {
+        @Override
+        public void onCustomTabsServiceConnected(ComponentName name, CustomTabsClient client) {
+            if (opened || isFinishing()) return;
+            handler.removeCallbacksAndMessages(null);
+            CustomTabsSession session = client.newSession(null);
+            if (session != null) {
+                try {
+                    new TrustedWebActivityIntentBuilder(JOURNAL).build(session)
+                        .launchTrustedWebActivity(JournalActivity.this);
+                    opened = true;
+                    return;
+                } catch (ActivityNotFoundException ignored) {
+                    // The browser became unavailable between connecting and launching.
+                }
+            }
+            openBrowser();
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            if (!opened && !isFinishing()) openBrowser();
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (savedInstanceState != null && savedInstanceState.getBoolean("opened")) {
+            finish();
+            return;
+        }
+        String browser = CustomTabsClient.getPackageName(this, null);
+        bound = browser != null && CustomTabsClient.bindCustomTabsService(this, browser, connection);
+        if (bound) handler.postDelayed(this::openBrowser, 2000);
+        else openBrowser();
+    }
+
+    private void openBrowser() {
+        if (opened || isFinishing()) return;
+        handler.removeCallbacksAndMessages(null);
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, JOURNAL));
+            opened = true;
+        } catch (ActivityNotFoundException ignored) {
+            Toast.makeText(this, "Для запуска журнала установите браузер.", Toast.LENGTH_LONG).show();
+            finish();
+        }
+    }
+
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        if (opened) finish();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("opened", opened);
+        super.onSaveInstanceState(state);
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        if (bound) unbindService(connection);
+        super.onDestroy();
+    }
+}
