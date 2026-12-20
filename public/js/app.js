@@ -372,7 +372,20 @@ const cloudSyncLabels={
  'Время последней синхронизации пока неизвестно.':['The last sync time is not available yet.','Der letzte Synchronisierungszeitpunkt ist noch unbekannt.','暂时无法获取上次同步时间。','前回の同期時刻はまだ不明です。','L’heure de la dernière synchronisation est encore inconnue.','पिछली सिंक का समय अभी उपलब्ध नहीं है।','Aún no se conoce la hora de la última sincronización.'],
  'Есть изменения, которые ещё не отправлены в облако.':['Some changes have not been sent to the cloud yet.','Einige Änderungen wurden noch nicht in die Cloud übertragen.','有些更改尚未上传到云端。','クラウドに送信されていない変更があります。','Certaines modifications n’ont pas encore été envoyées dans le cloud.','कुछ बदलाव अभी क्लाउड पर नहीं भेजे गए हैं।','Algunos cambios aún no se han enviado a la nube.']
 };
-for(const [key,translations] of Object.entries({...toolLabels,...planningLabels,...androidUpdateLabels,...cloudSyncLabels})){
+const backupPreviewLabels={
+ 'Открыть копию':['Open backup','Sicherung öffnen','打开备份','バックアップを開く','Ouvrir la sauvegarde','बैकअप खोलें','Abrir copia'],
+ 'Просмотр резервной копии':['Backup preview','Sicherungsvorschau','备份预览','バックアップのプレビュー','Aperçu de la sauvegarde','बैकअप का पूर्वावलोकन','Vista previa de la copia'],
+ 'В журнале':['Current journal','Aktuelles Tagebuch','当前日志','現在の記録','Journal actuel','मौजूदा जर्नल','Diario actual'],
+ 'В копии':['In backup','In der Sicherung','备份中','バックアップ内','Dans la sauvegarde','बैकअप में','En la copia'],
+ 'Последняя тренировка':['Latest workout','Letztes Training','最近一次训练','直近のトレーニング','Dernier entraînement','पिछली ट्रेनिंग','Último entrenamiento'],
+ 'Скачать текущую копию':['Download current backup','Aktuelle Sicherung herunterladen','下载当前备份','現在のバックアップをダウンロード','Télécharger la sauvegarde actuelle','मौजूदा बैकअप डाउनलोड करें','Descargar copia actual'],
+ 'Восстановление заменит планы, историю, профиль, замеры и настройки и сбросит черновик тренировки.':['Restoring replaces plans, history, profile, measurements and settings, and clears the workout draft.','Die Wiederherstellung ersetzt Pläne, Verlauf, Profil, Messwerte und Einstellungen und löscht den Trainingsentwurf.','恢复会替换计划、历史、个人资料、测量记录和设置，并清除训练草稿。','復元するとプラン、履歴、プロフィール、測定値、設定が置き換わり、下書きが消去されます。','La restauration remplace les plans, l’historique, le profil, les mesures et les réglages, puis efface le brouillon.','बहाली से प्लान, इतिहास, प्रोफ़ाइल, माप और सेटिंग बदल जाएँगी और ट्रेनिंग का ड्राफ़्ट हट जाएगा।','La restauración reemplaza los planes, el historial, el perfil, las medidas y los ajustes, y borra el borrador.'],
+ 'Для этого аккаунта изменения также синхронизируются с облаком.':['Changes for this account also sync to the cloud.','Änderungen für dieses Konto werden auch mit der Cloud synchronisiert.','此账号的更改也会同步到云端。','このアカウントの変更はクラウドにも同期されます。','Les modifications de ce compte sont aussi synchronisées dans le cloud.','इस खाते के बदलाव क्लाउड से भी सिंक होते हैं।','Los cambios de esta cuenta también se sincronizan con la nube.'],
+ 'Журнал изменился. Открой копию снова для сравнения.':['The journal changed. Open the backup again to compare.','Das Tagebuch hat sich geändert. Öffne die Sicherung erneut.','日志已更改。请重新打开备份进行比较。','記録が変更されました。バックアップを開き直して比較してください。','Le journal a changé. Rouvre la sauvegarde pour comparer.','जर्नल बदल गया है। तुलना के लिए बैकअप फिर खोलें।','El diario cambió. Vuelve a abrir la copia para comparar.'],
+ 'Не удалось открыть файл. Выбери JSON-копию журнала.':['Could not open the file. Select a journal backup in JSON format.','Datei konnte nicht geöffnet werden. Wähle eine JSON-Sicherung.','无法打开文件。请选择 JSON 日志备份。','ファイルを開けませんでした。JSONバックアップを選択してください。','Impossible d’ouvrir le fichier. Choisis une sauvegarde JSON du journal.','फ़ाइल नहीं खुल सकी। जर्नल का JSON बैकअप चुनें।','No se pudo abrir el archivo. Elige una copia del diario en JSON.'],
+ 'Недостаточно места для восстановления.':['Not enough space to restore the backup.','Nicht genügend Speicherplatz für die Wiederherstellung.','空间不足，无法恢复备份。','復元に必要な空き容量がありません。','Espace insuffisant pour restaurer la sauvegarde.','बैकअप बहाल करने के लिए पर्याप्त जगह नहीं है।','No hay espacio suficiente para restaurar la copia.']
+};
+for(const [key,translations] of Object.entries({...toolLabels,...planningLabels,...androidUpdateLabels,...cloudSyncLabels,...backupPreviewLabels})){
  ['en','de','zh','ja','fr','hi','es'].forEach((lang,i)=>{WORDS[lang][key]=translations[i]});
 }
 const tr=t=>{
@@ -1462,48 +1475,91 @@ function body(){
   last?h('p',{class:'mut'},'Последняя запись: '+(S.settings.units==='lb'?(last.w*2.2046226218).toFixed(1):last.w)+' '+(S.settings.units==='lb'?'lb':'кг')+', '+fd(last.date)):h('p',{class:'mut'},'Записывайте вес раз в несколько дней, и здесь появится график.'),
   S.body.length>1?chart(S.body.map(b=>({d:fd(b.date),v:displayWeight(b.w)})),'вес тела'):null));
 }
-function downloadBackup(journal){
+function downloadBackup(journal,suffix=''){
  const url=URL.createObjectURL(new Blob([JSON.stringify(journal)],{type:'application/json'}));
- const link=h('a',{href:url,download:'training-journal-'+today()+'.json'});
+ const link=h('a',{href:url,download:'training-journal-'+today()+suffix+'.json'});
  link.click();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function backup(){
  const status=h('p',{class:'mut',role:'status'});
  const file=h('input',{type:'file',accept:'.json,application/json',hidden:true});
+ let selection=0;
  file.addEventListener('change',async()=>{
   const selected=file.files[0];
   if(!selected)return;
   file.value='';
   const owner=localOwner;
+  const request=++selection;
+  status.textContent='';
   let next;
   try{
    next=readBackup(await selected.text());
   }catch{
-   status.textContent='Не удалось открыть файл. Выбери JSON-копию журнала.';
+   if(request===selection)status.textContent=tr('Не удалось открыть файл. Выбери JSON-копию журнала.');
    return;
   }
-  if(owner!==localOwner||!file.isConnected)return;
-  const scope=localOwner?'на этом устройстве и в облаке':'на этом устройстве';
-  if(!confirm('Заменить журнал '+scope+' и сбросить незавершённую запись? В копии тренировок: '+next.logs.length+', планов: '+next.workouts.length+'.'))return;
-  const current=S;
+  if(request!==selection||owner!==localOwner||!file.isConnected)return;
+  previewBackup(selected.name,next,file);
+ });
+ return h('section',{class:'card'},h('h3',{},'Резервная копия'),
+  h('p',{class:'mut'},'Файл JSON содержит планы, результаты, профиль, замеры и настройки.'),
+  h('div',{class:'row'},h('button',{class:'b',onclick:()=>downloadBackup(S)},'Скачать копию'),
+   h('button',{class:'b',onclick:()=>file.click()},'Открыть копию'),file),status);
+
+}
+function previewBackup(filename,next,source){
+ const current=S;
+ const owner=localOwner;
+ const version=revision;
+ const error=h('p',{class:'mut',role:'status',hidden:true});
+ const dialog=h('dialog',{class:'confirm-dialog backup-preview','aria-labelledby':'backup-preview-title','aria-describedby':'backup-preview-description'});
+ function latestWorkout(journal){
+  const latest=journal.logs.reduce((date,log)=>log.date>date?log.date:date,'');
+  return latest?h('time',{datetime:latest},latest):'—';
+ }
+ const rows=[
+  ['Тренировки',current.logs.length,next.logs.length],
+  ['Планы',current.workouts.length,next.workouts.length],
+  ['Замеры',current.body.length,next.body.length],
+  ['Последняя тренировка',latestWorkout(current),latestWorkout(next)]
+ ];
+ const restore=h('button',{class:'b danger-button',type:'button',onclick:()=>{
+  if(S!==current||revision!==version||localOwner!==owner||!source.isConnected){
+   error.hidden=false;
+   error.textContent=tr('Журнал изменился. Открой копию снова для сравнения.');
+   restore.disabled=true;
+   return;
+  }
   S=next;
   if(!save()){
    S=current;
-   status.textContent='Недостаточно места для восстановления.';
+   error.hidden=false;
+   error.textContent=tr('Недостаточно места для восстановления.');
    return;
   }
   clearSession();
   draft=null;
   sel=null;
+  dialog.close();
   applyTheme();
   go('plans');
- });
- return h('section',{class:'card'},h('h3',{},'Резервная копия'),
-  h('p',{class:'mut'},'Файл JSON содержит планы, результаты, профиль, замеры и настройки.'),
-  h('div',{class:'row'},h('button',{class:'b',onclick:()=>downloadBackup(S)},'Скачать копию'),
-   h('button',{class:'b',onclick:()=>file.click()},'Восстановить'),file),status);
-
+ }},'Восстановить');
+ dialog.append(
+  h('h2',{id:'backup-preview-title'},'Просмотр резервной копии'),
+  h('p',{class:'mut'},document.createTextNode(filename)),
+  h('table',{},
+   h('thead',{},h('tr',{},h('td'),h('th',{scope:'col'},'В журнале'),h('th',{scope:'col'},'В копии'))),
+   h('tbody',{},rows.map(([label,before,after])=>h('tr',{},h('th',{scope:'row'},label),h('td',{},before),h('td',{},after))))),
+  h('p',{id:'backup-preview-description'},'Восстановление заменит планы, историю, профиль, замеры и настройки и сбросит черновик тренировки.'),
+  owner&&h('p',{class:'mut'},'Для этого аккаунта изменения также синхронизируются с облаком.'),
+  h('button',{class:'b',type:'button',onclick:()=>downloadBackup(S,'-before-restore')},'Скачать текущую копию'),
+  h('div',{class:'confirm-actions'},h('button',{class:'b',type:'button',autofocus:true,onclick:()=>dialog.close()},'Отмена'),restore),
+  error
+ );
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ document.body.append(dialog);
+ dialog.showModal();
 }
 let muscleRange='week',muscleDetail='';
 let compareMuscles=['Грудь','Трицепс','Передняя дельта'];

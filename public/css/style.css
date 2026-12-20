@@ -98,6 +98,13 @@ input,select,textarea{min-width:0;max-width:100%}
 .confirm-dialog p{line-height:1.55;overflow-wrap:anywhere}
 .confirm-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:22px}
 .confirm-dialog [role=status]{min-height:1.4em;margin-bottom:0}
+.backup-preview{width:min(calc(100% - 32px),460px);margin:auto;border:1px solid var(--line)}
+.backup-preview::backdrop{background:rgba(8,18,22,.62)}
+.backup-preview table{width:100%;border-collapse:collapse;font-size:.9rem}
+.backup-preview :is(th,td){padding:8px 6px;border-bottom:1px solid var(--line)}
+.backup-preview th[scope=row]{text-align:start;font-weight:550}
+.backup-preview td{text-align:center;font-variant-numeric:tabular-nums}
+.backup-preview time{white-space:nowrap}
 @media(max-width:420px){.confirm-dialog{padding:20px;border-radius:20px}.confirm-actions>*{flex:1 1 100%}}
 
 
