@@ -1,3 +1,7 @@
+function databaseError(error) {
+  return error instanceof Error ? error : Object.assign(new Error(error?.message || String(error)), error);
+}
+
 // Keep cloud writes conditional on the version last observed by this device.
 export async function writeCloudJournal(supabase, owner, cloudVersion, payload) {
   let result;
@@ -8,9 +12,9 @@ export async function writeCloudJournal(supabase, owner, cloudVersion, payload) 
       : await table.insert(payload).select('updated_at').maybeSingle();
   } catch (error) {
     if (!cloudVersion && error?.code === '23505') return { data: null, conflict: true };
-    throw error;
+    throw databaseError(error);
   }
   if (result.error?.code === '23505' && !cloudVersion) return { data: null, conflict: true };
-  if (result.error) throw result.error;
+  if (result.error) throw databaseError(result.error);
   return { data: result.data, conflict: !result.data };
 }

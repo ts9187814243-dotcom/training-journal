@@ -1,4 +1,4 @@
-if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(()=>{}));}
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js", { type: "module" }).catch(()=>{}));}
 let installPrompt=null;
 const installButton=document.getElementById('install-app');
 window.addEventListener('beforeinstallprompt',event=>{

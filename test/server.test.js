@@ -43,3 +43,12 @@ test('all service worker installation assets are available with the correct cont
     assert.ok((await resource.arrayBuffer()).byteLength > 0);
   }
 });
+
+test('every catalog illustration is available for offline installation', async () => {
+  const { exerciseImages } = await import('../public/js/exercise-images.js');
+  for (const file of new Set(Object.values(exerciseImages))) {
+    const response = await fetch(origin + '/images/exercises/' + file, { method: 'HEAD' });
+    assert.equal(response.status, 200, file);
+    assert.equal(response.headers.get('content-type'), 'image/webp', file);
+  }
+});

@@ -1,15 +1,24 @@
-const CACHE_NAME = 'training-journal-pwa-v63';
+import { exerciseImages } from './js/exercise-images.js';
+
+const CACHE_NAME = 'training-journal-pwa-v64';
 const STATIC_FILES = [
   '/', '/index.html', '/css/style.css', '/css/coach.css', '/js/app.js',
   '/js/install.js', '/js/journal.js', '/js/training.js', '/js/workout-tools.js', '/js/reorder.js', '/js/calendar.js', '/js/coach-renderer.js',
   '/js/muscle-3d.js', '/js/muscle-analytics.js', '/js/cloud-sync.js', '/manifest.webmanifest',
-  '/icons/app-icon.jpg', '/images/mountain-bg-hq.jpg'
+  '/css/dashboard.css', '/js/dashboard.js', '/js/planner.js', '/js/catalog.js', '/js/exercise-images.js',
+  '/icons/mark.svg', '/icons/journal-192.png', '/icons/journal-512.png',
+  '/fonts/inter-latin-wght-normal.woff2', '/fonts/inter-cyrillic-wght-normal.woff2',
+  '/images/programs/hero.webp', '/images/programs/full.webp', '/images/programs/back.webp',
+  '/images/programs/legs.webp', '/images/programs/chest.webp'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await cache.addAll(STATIC_FILES);
+    // Missing illustrations must not prevent the journal from working offline.
+    const images = new Set(Object.values(exerciseImages));
+    await Promise.allSettled([...images].map(file => cache.add('/images/exercises/' + file)));
     await self.skipWaiting();
   })());
 });
@@ -35,7 +44,9 @@ self.addEventListener('fetch', event => {
   // Return the cached shell on a slow connection and finish refreshing it in the background.
   const key = page ? '/index.html' : url.pathname;
   const cached = caches.match(key, { cacheName: CACHE_NAME });
-  const network = fetch(request).catch(() => null);
+  const network = (illustration
+    ? cached.then(hit => hit ? null : fetch(request))
+    : fetch(request)).catch(() => null);
   event.waitUntil(network.then(async response => {
     if (!response?.ok || response.redirected) return;
     if (page && url.pathname !== '/' && url.pathname !== '/index.html') return;

@@ -46,3 +46,9 @@ test('non-conflict database errors are surfaced to the caller', async () => {
   const { supabase } = client({ data: null, error: { code: '42501', message: 'permission denied' } });
   await assert.rejects(() => writeCloudJournal(supabase, 'u1', 'v1', {}), /permission denied/);
 });
+
+test('a rejected query preserves database details on an Error', async () => {
+  const { supabase } = client(Promise.reject({ code: '42501', message: 'permission denied' }));
+  await assert.rejects(() => writeCloudJournal(supabase, 'u1', null, {}),
+    { name: 'Error', code: '42501', message: 'permission denied' });
+});
