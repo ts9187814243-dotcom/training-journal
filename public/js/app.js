@@ -31,12 +31,13 @@ function localJournal(stored){
 }
 let localOwner=null;
 try{localOwner=localStorage.getItem(ownerKey)}catch{}
-let S,pending,cloudVersion;
+let S,pending,cloudVersion,lastSyncedAt;
 {
  const stored=readLocal(localOwner);
  S=localJournal(stored);
  pending=Boolean(stored?.sync?.pending);
  cloudVersion=stored?.sync?.version||null;
+ lastSyncedAt=stored?.sync?.lastSyncedAt||null;
 }
 let supabase=null,authUser=null,syncTimer=null,syncMessage='Не выполнен вход — данные пока хранятся в этом браузере.';
 let revision=0,writing=false,syncConflict=false;
@@ -44,10 +45,11 @@ function setSyncMessage(message){
  syncMessage=message;
  const status=document.getElementById('cloud-status');
  if(status)status.textContent=message;
+ refreshCloudSyncDetails();
 }
 function storeJournal(){
  try{
-  const sync={owner:localOwner,pending,version:cloudVersion};
+  const sync={owner:localOwner,pending,version:cloudVersion,lastSyncedAt};
   localStorage.setItem(journalKey(localOwner),JSON.stringify({...S,sync}));
   if(localOwner)localStorage.setItem(ownerKey,localOwner);
   document.getElementById('storage-alert').textContent='';
@@ -69,7 +71,7 @@ function save(){
   clearTimeout(syncTimer);
   setSyncMessage('Сохранение…');
   syncTimer=setTimeout(syncCloudData,500);
- }
+ }else refreshCloudSyncDetails();
  return true;
 }
 async function syncCloudData(){
@@ -92,10 +94,11 @@ async function syncCloudData(){
    return;
   }
   cloudVersion=result.data.updated_at||updated;
+  lastSyncedAt=new Date().toISOString();
   if(version===revision){
    pending=false;
    setSyncMessage('Синхронизировано с облаком');
-  }
+  }else refreshCloudSyncDetails();
   storeJournal();
  }catch(error){
   if(authUser?.id===owner)setSyncMessage('Данные сохранены на устройстве. Ошибка синхронизации: '+error.message);
@@ -127,6 +130,7 @@ async function setAuthenticatedUser(user){
   resume=false;
  }
  clearTimeout(syncTimer);
+ lastSyncedAt=stored?.sync?.lastSyncedAt||null;
  if(data&&!resume){
   S={
    workouts:Array.isArray(data.workouts)?data.workouts:[],
@@ -135,7 +139,7 @@ async function setAuthenticatedUser(user){
    profile:data.profile||{},settings:{...defaults,...data.settings}
   };
   cloudVersion=data.updated_at;
-  setSyncMessage('Данные загружены из облака');
+  lastSyncedAt=new Date().toISOString();
  }else{
   S=localJournal(stored||readLocal(null));
   cloudVersion=previousVersion||null;
@@ -144,6 +148,7 @@ async function setAuthenticatedUser(user){
  authUser=user;
  syncConflict=false;
  pending=!data||resume;
+ setSyncMessage(pending?'Сохранение…':'Данные загружены из облака');
  storeJournal();
  if(!sameUser){
   sess=restoreSession();
@@ -163,6 +168,7 @@ function signedOut(){
  localOwner=null;
  pending=false;
  cloudVersion=null;
+ lastSyncedAt=null;
  try{localStorage.removeItem(ownerKey)}catch{}
  S=localJournal(readLocal(null));
  sess=restoreSession();
@@ -361,7 +367,12 @@ const androidUpdateLabels={
  'Доступная версия':['Available version','Verfügbare Version','可用版本','利用可能なバージョン','Version disponible','उपलब्ध वर्शन','Versión disponible'],
  'Не удалось проверить обновление. Проверь подключение и попробуй ещё раз.':['Could not check for updates. Check your connection and try again.','Updates konnten nicht geprüft werden. Prüfe die Verbindung und versuche es erneut.','无法检查更新。请检查网络连接后重试。','更新を確認できませんでした。接続を確認して再試行してください。','Impossible de vérifier les mises à jour. Vérifiez votre connexion et réessayez.','अपडेट की जाँच नहीं हो सकी। कनेक्शन की जाँच करके फिर कोशिश करें।','No se pudo comprobar si hay actualizaciones. Revisa la conexión e inténtalo de nuevo.']
 };
-for(const [key,translations] of Object.entries({...toolLabels,...planningLabels,...androidUpdateLabels})){
+const cloudSyncLabels={
+ 'Последняя успешная синхронизация':['Last successful sync','Letzte erfolgreiche Synchronisierung','上次成功同步','前回の同期成功','Dernière synchronisation réussie','पिछली सफल सिंक','Última sincronización exitosa'],
+ 'Время последней синхронизации пока неизвестно.':['The last sync time is not available yet.','Der letzte Synchronisierungszeitpunkt ist noch unbekannt.','暂时无法获取上次同步时间。','前回の同期時刻はまだ不明です。','L’heure de la dernière synchronisation est encore inconnue.','पिछली सिंक का समय अभी उपलब्ध नहीं है।','Aún no se conoce la hora de la última sincronización.'],
+ 'Есть изменения, которые ещё не отправлены в облако.':['Some changes have not been sent to the cloud yet.','Einige Änderungen wurden noch nicht in die Cloud übertragen.','有些更改尚未上传到云端。','クラウドに送信されていない変更があります。','Certaines modifications n’ont pas encore été envoyées dans le cloud.','कुछ बदलाव अभी क्लाउड पर नहीं भेजे गए हैं।','Algunos cambios aún no se han enviado a la nube.']
+};
+for(const [key,translations] of Object.entries({...toolLabels,...planningLabels,...androidUpdateLabels,...cloudSyncLabels})){
  ['en','de','zh','ja','fr','hi','es'].forEach((lang,i)=>{WORDS[lang][key]=translations[i]});
 }
 const tr=t=>{
@@ -2167,14 +2178,32 @@ function passwordEye(visible){
  if(!visible)add('path',{d:'M3 3l18 18'});
  return svg;
 }
+function refreshCloudSyncDetails(details=document.getElementById('cloud-sync-details')){
+ if(!details)return;
+ if(!localOwner){
+  details.replaceChildren();
+  return;
+ }
+ const date=new Date(typeof lastSyncedAt==='string'?lastSyncedAt:NaN);
+ const language=LANGS.find(([code])=>code===S.settings.language)?.[0]||'ru';
+ const time=Number.isFinite(date.getTime())
+  ?h('p',{class:'mut'},'Последняя успешная синхронизация',' · ',
+      h('time',{datetime:date.toISOString()},date.toLocaleString(language,{dateStyle:'medium',timeStyle:'short'})))
+  :h('p',{class:'mut'},'Время последней синхронизации пока неизвестно.');
+ details.replaceChildren(time);
+ if(pending)details.append(h('p',{class:'mut'},'Есть изменения, которые ещё не отправлены в облако.'));
+}
 function profileV(){
  if(settingsOpen)return settingsV();
  const p=S.profile,lb=S.body[S.body.length-1],hh=num(p.h),bmi=lb&&hh?(lb.w/Math.pow(hh/100,2)).toFixed(1):null;
+ const syncDetails=h('div',{id:'cloud-sync-details',role:'status'});
+ refreshCloudSyncDetails(syncDetails);
  const account=h('div',{class:'card'},
   h('h3',{},'Облачная синхронизация'),
   authUser
    ?h('div',{},h('p',{class:'mut'},'Вы вошли как '+authUser.email),
       h('p',{class:'mut',id:'cloud-status'},syncMessage),
+      syncDetails,
       h('button',{class:'b',onclick:syncCloudData},'Повторить синхронизацию'),
 
       h('button',{class:'b',onclick:async()=>{
@@ -2183,6 +2212,7 @@ function profileV(){
        await supabase.auth.signOut();
       }},'Выйти из аккаунта'))
    :h('div',{},h('p',{class:'mut'},'Войди или создай аккаунт, чтобы хранить планы и тренировки в облаке и открывать их на других устройствах.'),
+      syncDetails,
       h('label',{class:'fl'},'Электронная почта',h('input',{id:'auth-email',type:'email',autocomplete:'email',placeholder:'name@example.com'})),
       h('label',{class:'fl'},'Пароль',h('div',{class:'password-field'},h('input',{id:'auth-password',type:'password',autocomplete:'current-password',placeholder:'Не менее 6 символов'}),h('button',{type:'button',class:'password-toggle','aria-label':'Показать пароль',title:'Показать пароль',onclick:e=>{const input=document.getElementById('auth-password');const visible=input.type==='password';input.type=visible?'text':'password';e.currentTarget.setAttribute('aria-label',visible?'Скрыть пароль':'Показать пароль');e.currentTarget.title=visible?'Скрыть пароль':'Показать пароль';e.currentTarget.replaceChildren(passwordEye(visible))}},passwordEye(false)))),
       h('div',{class:'row'},
