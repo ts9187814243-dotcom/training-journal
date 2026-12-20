@@ -354,6 +354,7 @@ const androidUpdateLabels={
  'Приложение для Android':['Android app','Android-App','Android 应用','Android アプリ','Application Android','Android ऐप','Aplicación para Android'],
  'Проверить обновление':['Check for updates','Nach Updates suchen','检查更新','更新を確認','Rechercher une mise à jour','अपडेट देखें','Buscar actualizaciones'],
  'Скачать APK':['Download APK','APK herunterladen','下载 APK','APK をダウンロード','Télécharger l’APK','APK डाउनलोड करें','Descargar APK'],
+ 'Скачать и обновить':['Download and update','Herunterladen und aktualisieren','下载并更新','ダウンロードして更新','Télécharger et mettre à jour','डाउनलोड करें और अपडेट करें','Descargar y actualizar'],
  'Проверяем обновления…':['Checking for updates…','Suche nach Updates…','正在检查更新…','更新を確認中…','Recherche de mise à jour…','अपडेट देख रहे हैं…','Buscando actualizaciones…'],
  'Установлена актуальная версия.':['The app is up to date.','Die App ist auf dem neuesten Stand.','已安装最新版本。','最新バージョンです。','L’application est à jour.','ऐप अप टू डेट है।','La aplicación está actualizada.'],
  'Доступно обновление':['Update available','Update verfügbar','有可用更新','更新があります','Mise à jour disponible','अपडेट उपलब्ध है','Actualización disponible'],
@@ -2097,9 +2098,11 @@ function androidUpdates(){
  const installed=Number(new URLSearchParams(location.search).get('androidVersion'));
  const status=h('p',{class:'mut',role:'status',hidden:true});
  const download=h('a',{class:'b android-apk',hidden:true,download:true},'Скачать APK');
+ const update=h('a',{class:'b p android-apk',hidden:true},'Скачать и обновить');
  const check=h('button',{class:'b',type:'button',onclick:async()=>{
   check.disabled=true;
   download.hidden=true;
+  update.hidden=true;
   status.hidden=false;
   status.textContent=tr('Проверяем обновления…');
   const controller=new AbortController();
@@ -2118,6 +2121,11 @@ function androidUpdates(){
    status.textContent=tr(installed?'Доступно обновление':'Доступная версия')+' '+versionName;
    download.href='/downloads/Training-Journal-'+versionName+'.apk';
    download.hidden=false;
+   if(installed>=4){
+    const fallback=encodeURIComponent(download.href);
+    update.href='intent://update#Intent;scheme=training-journal;package=app.trainingjournal.mobile;S.browser_fallback_url='+fallback+';end';
+    update.hidden=false;
+   }
   }catch{
    status.textContent=tr('Не удалось проверить обновление. Проверь подключение и попробуй ещё раз.');
   }finally{
@@ -2126,7 +2134,7 @@ function androidUpdates(){
   }
  }},'Проверить обновление');
  return h('section',{class:'card'},h('h3',{},'Приложение для Android'),status,
-  h('div',{class:'row android-update-actions'},check,download));
+  h('div',{class:'row android-update-actions'},check,update,download));
 }
 function settingsV(){
  const box=h('div',{},h('h2',{},tr('Настройки')));

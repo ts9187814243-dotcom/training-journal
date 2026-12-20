@@ -33,14 +33,14 @@ unzip -p core.aar classes.jar > core.jar
 unzip -p lifecycle.aar classes.jar > lifecycle.jar
 unzip -p parcelable.aar classes.jar > parcelable.jar
 
-source_file="$project/src/app/trainingjournal/mobile/JournalActivity.java"
+sources=("$project"/src/app/trainingjournal/mobile/*.java)
 classpath="$platform:browser.jar:core.jar"
 mkdir classes dex
 if command -v javac >/dev/null; then
-    javac --release 8 -classpath "$classpath" -d classes "$source_file"
+    javac --release 8 -classpath "$classpath" -d classes "${sources[@]}"
 else
     download https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar ecj.jar
-    java -jar ecj.jar -8 -proc:none -classpath "$classpath" -d classes "$source_file"
+    java -jar ecj.jar -8 -proc:none -classpath "$classpath" -d classes "${sources[@]}"
 fi
 # D8 expects each class file path to start at its Java package.
 (cd classes && zip -qr ../launcher.jar app)

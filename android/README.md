@@ -29,3 +29,9 @@ For a website release, copy the verified APK to
 Deploy both files together. New launchers send their installed version code
 in the launch URL. Older launchers can still download the latest APK from
 Settings, where they see the available version.
+
+Starting with version 1.3, the update link opens the Android updater. It reads
+the production release manifest, downloads the APK to private cache, checks its
+package, version and signing certificate, then opens the system installer.
+Android still requires the user's confirmation. Settings also offers the direct
+APK download for browsers that do not open Android intent links.
