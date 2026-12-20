@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#101113">
   <meta name="description" content="Личный журнал силовых тренировок, прогресса и восстановления.">
   <title>Журнал тренировок</title>
-  <link rel="icon" href="/icons/mark.svg">
-  <link rel="apple-touch-icon" href="/icons/journal-192.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="/icons/athlete-48.png">
+  <link rel="apple-touch-icon" href="/icons/athlete-180.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preload" as="font" href="/fonts/inter-cyrillic-wght-normal.woff2" type="font/woff2" crossorigin>
   <link rel="preload" as="image" href="/images/programs/hero.webp" fetchpriority="high">
@@ -18,7 +18,7 @@
 <body>
   <header class="app-header">
     <div class="topbar">
-      <h1><button id="home"><img src="/icons/mark.svg" alt="" width="40" height="40"><span>Журнал тренировок</span></button></h1>
+      <h1><button id="home"><img src="/icons/athlete-48.png" alt="" width="40" height="40"><span>Журнал тренировок</span></button></h1>
       <nav id="nav"></nav>
       <div class="header-actions">
         <button id="install-app" type="button" hidden>Установить</button>
@@ -29,7 +29,11 @@
   </header>
   <main>
     <div id="storage-alert" role="alert"></div>
-    <div id="v"></div>
+    <div id="v">
+      <div class="launch-screen" role="status">
+        <strong>Журнал тренировок</strong>
+      </div>
+    </div>
   </main>
   <section id="rest" aria-label="Таймер отдыха" hidden>
     <div id="rt"><span id="rest-label">Отдых</span><strong id="rest-time" role="timer">01:30</strong></div>

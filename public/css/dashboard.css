@@ -285,3 +285,16 @@ main{padding-bottom:64px}
  .week-days svg{right:3px;top:2px}
  .week-days button:has(svg) small{margin-right:7px}
 }
+
+.launch-screen { display:none }
+@media (display-mode: standalone), (display-mode: fullscreen) {
+ .launch-screen {
+  position:fixed; inset:0; z-index:100; display:flex; align-items:flex-end;
+  padding:24px 8vw max(9vh, env(safe-area-inset-bottom));
+  background:#101113 linear-gradient(transparent 52%, #101113 95%);
+  background-image:linear-gradient(transparent 52%, #101113 95%), url('/images/launch-plates.webp');
+  background-size:cover; background-position:center;
+  color:white;
+ }
+ .launch-screen strong { max-width:10ch; font-size:clamp(30px, 8vw, 52px); line-height:1.02 }
+}
