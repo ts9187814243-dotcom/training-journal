@@ -1,13 +1,13 @@
 import { exerciseImages } from './js/exercise-images.js';
 
-const CACHE_NAME = 'training-journal-pwa-v65';
+const CACHE_NAME = 'training-journal-pwa-v66';
 const STATIC_FILES = [
   '/', '/index.html', '/css/style.css', '/css/coach.css', '/js/app.js',
   '/js/install.js', '/js/journal.js', '/js/training.js', '/js/workout-tools.js', '/js/reorder.js', '/js/calendar.js', '/js/coach-renderer.js',
   '/js/muscle-3d.js', '/js/muscle-analytics.js', '/js/cloud-sync.js', '/manifest.webmanifest',
   '/css/dashboard.css', '/js/dashboard.js', '/js/planner.js', '/js/catalog.js', '/js/exercise-images.js',
-  '/icons/athlete-48.png', '/icons/athlete-180.png', '/icons/athlete-192.png',
-  '/icons/athlete-512.png', '/icons/athlete-maskable.png', '/images/launch-plates.webp',
+  '/icons/lifter-48.png', '/icons/lifter-180.png', '/icons/lifter-192.png',
+  '/icons/lifter-512.png', '/images/launch-plates.webp',
   '/fonts/inter-latin-wght-normal.woff2', '/fonts/inter-cyrillic-wght-normal.woff2',
   '/images/programs/hero.webp', '/images/programs/full.webp', '/images/programs/back.webp',
   '/images/programs/legs.webp', '/images/programs/chest.webp'

@@ -12,22 +12,16 @@
   "background_color": "#101113",
   "icons": [
     {
-      "src": "/icons/athlete-192.png",
+      "src": "/icons/lifter-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/athlete-512.png",
+      "src": "/icons/lifter-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/athlete-maskable.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
+      "purpose": "any maskable"
     }
   ]
 }
