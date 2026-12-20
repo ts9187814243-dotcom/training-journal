@@ -350,7 +350,17 @@ const SESSION_WORDS={
 for(const [key,translations] of Object.entries(SESSION_WORDS)){
  ['de','zh','ja','fr','hi','es'].forEach((lang,i)=>{WORDS[lang][key]=translations[i]});
 }
-for(const [key,translations] of Object.entries({...toolLabels,...planningLabels})){
+const androidUpdateLabels={
+ 'Приложение для Android':['Android app','Android-App','Android 应用','Android アプリ','Application Android','Android ऐप','Aplicación para Android'],
+ 'Проверить обновление':['Check for updates','Nach Updates suchen','检查更新','更新を確認','Rechercher une mise à jour','अपडेट देखें','Buscar actualizaciones'],
+ 'Скачать APK':['Download APK','APK herunterladen','下载 APK','APK をダウンロード','Télécharger l’APK','APK डाउनलोड करें','Descargar APK'],
+ 'Проверяем обновления…':['Checking for updates…','Suche nach Updates…','正在检查更新…','更新を確認中…','Recherche de mise à jour…','अपडेट देख रहे हैं…','Buscando actualizaciones…'],
+ 'Установлена актуальная версия.':['The app is up to date.','Die App ist auf dem neuesten Stand.','已安装最新版本。','最新バージョンです。','L’application est à jour.','ऐप अप टू डेट है।','La aplicación está actualizada.'],
+ 'Доступно обновление':['Update available','Update verfügbar','有可用更新','更新があります','Mise à jour disponible','अपडेट उपलब्ध है','Actualización disponible'],
+ 'Доступная версия':['Available version','Verfügbare Version','可用版本','利用可能なバージョン','Version disponible','उपलब्ध वर्शन','Versión disponible'],
+ 'Не удалось проверить обновление. Проверь подключение и попробуй ещё раз.':['Could not check for updates. Check your connection and try again.','Updates konnten nicht geprüft werden. Prüfe die Verbindung und versuche es erneut.','无法检查更新。请检查网络连接后重试。','更新を確認できませんでした。接続を確認して再試行してください。','Impossible de vérifier les mises à jour. Vérifiez votre connexion et réessayez.','अपडेट की जाँच नहीं हो सकी। कनेक्शन की जाँच करके फिर कोशिश करें।','No se pudo comprobar si hay actualizaciones. Revisa la conexión e inténtalo de nuevo.']
+};
+for(const [key,translations] of Object.entries({...toolLabels,...planningLabels,...androidUpdateLabels})){
  ['en','de','zh','ja','fr','hi','es'].forEach((lang,i)=>{WORDS[lang][key]=translations[i]});
 }
 const tr=t=>{
@@ -2083,6 +2093,41 @@ function showDeleteAccountDialog(){
  document.addEventListener('keydown',onKey);
  document.body.append(overlay);confirm.focus();
 }
+function androidUpdates(){
+ const installed=Number(new URLSearchParams(location.search).get('androidVersion'));
+ const status=h('p',{class:'mut',role:'status',hidden:true});
+ const download=h('a',{class:'b android-apk',hidden:true,download:true},'Скачать APK');
+ const check=h('button',{class:'b',type:'button',onclick:async()=>{
+  check.disabled=true;
+  download.hidden=true;
+  status.hidden=false;
+  status.textContent=tr('Проверяем обновления…');
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),8000);
+  try{
+   const response=await fetch('/downloads/android.json',{cache:'no-store',signal:controller.signal});
+   if(!response.ok)throw new Error('Release unavailable');
+   const {versionCode,versionName}=await response.json();
+   if(!Number.isSafeInteger(versionCode)||versionCode<1||typeof versionName!=='string'||!/^\d+(\.\d+)+$/.test(versionName)){
+    throw new Error('Invalid Android release');
+   }
+   if(installed>=versionCode){
+    status.textContent=tr('Установлена актуальная версия.');
+    return;
+   }
+   status.textContent=tr(installed?'Доступно обновление':'Доступная версия')+' '+versionName;
+   download.href='/downloads/Training-Journal-'+versionName+'.apk';
+   download.hidden=false;
+  }catch{
+   status.textContent=tr('Не удалось проверить обновление. Проверь подключение и попробуй ещё раз.');
+  }finally{
+   clearTimeout(timeout);
+   check.disabled=false;
+  }
+ }},'Проверить обновление');
+ return h('section',{class:'card'},h('h3',{},'Приложение для Android'),status,
+  h('div',{class:'row android-update-actions'},check,download));
+}
 function settingsV(){
  const box=h('div',{},h('h2',{},tr('Настройки')));
  const lang=h('select',{'aria-label':tr('Язык')},LANGS.map(([v,n])=>h('option',{value:v,selected:S.settings.language===v},n)));
@@ -2093,6 +2138,7 @@ function settingsV(){
  const notify=h('input',{type:'checkbox',checked:S.settings.notifications,'aria-label':tr('Уведомления')});notify.addEventListener('change',async()=>{if(notify.checked&&'Notification'in window){const p=await Notification.requestPermission();S.settings.notifications=p==='granted';if(!S.settings.notifications)notify.checked=false}else{S.settings.notifications=false;notify.checked=false}save()});
  box.append(h('div',{class:'card'},h('label',{class:'fl'},tr('Язык'),lang),h('label',{class:'fl'},tr('Тема оформления'),theme),h('label',{class:'fl'},tr('Единицы измерения'),units),h('label',{class:'fl'},tr('Таймер отдыха'),timer),h('label',{class:'fl row'},h('span',{class:'grow'},tr('Уведомления')),notify),h('p',{class:'mut'},'Уведомление отправляется при окончании таймера отдыха, пока браузер открыт. Браузер должен поддерживать уведомления.')));
  
+ box.append(androidUpdates());
  if(authUser){
   const danger=h('div',{class:'card danger-zone'},
    h('h3',{},tr('Удалить аккаунт')),

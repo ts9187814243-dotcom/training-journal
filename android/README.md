@@ -22,3 +22,10 @@ Updates must use the same application ID and signing key, and increment
 `/.well-known/assetlinks.json` must list the APK signing certificate's SHA-256
 fingerprint for verified full-screen launches. If distributing through Google
 Play App Signing, also list the Play app signing certificate's fingerprint.
+
+For a website release, copy the verified APK to
+`public/downloads/Training-Journal-<versionName>.apk` and update
+`public/downloads/android.json` with the APK's version name and version code.
+Deploy both files together. New launchers send their installed version code
+in the launch URL. Older launchers can still download the latest APK from
+Settings, where they see the available version.

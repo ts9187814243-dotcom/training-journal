@@ -1,6 +1,6 @@
 import { exerciseImages } from './js/exercise-images.js';
 
-const CACHE_NAME = 'training-journal-pwa-v66';
+const CACHE_NAME = 'training-journal-pwa-v67';
 const STATIC_FILES = [
   '/', '/index.html', '/css/style.css', '/css/coach.css', '/js/app.js',
   '/js/install.js', '/js/journal.js', '/js/training.js', '/js/workout-tools.js', '/js/reorder.js', '/js/calendar.js', '/js/coach-renderer.js',
@@ -38,6 +38,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/downloads/')) return;
   const page = request.mode === 'navigate';
   const illustration = url.pathname.startsWith('/images/exercises/') && !url.search;
   if (!page && !illustration && !STATIC_FILES.includes(url.pathname)) return;

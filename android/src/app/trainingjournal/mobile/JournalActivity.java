@@ -24,6 +24,7 @@ public final class JournalActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean bound;
     private boolean opened;
+    private Uri launchUri = JOURNAL;
 
     private final CustomTabsServiceConnection connection = new CustomTabsServiceConnection() {
         @Override
@@ -33,7 +34,7 @@ public final class JournalActivity extends Activity {
             CustomTabsSession session = client.newSession(null);
             if (session != null) {
                 try {
-                    new TrustedWebActivityIntentBuilder(JOURNAL).build(session)
+                    new TrustedWebActivityIntentBuilder(launchUri).build(session)
                         .launchTrustedWebActivity(JournalActivity.this);
                     opened = true;
                     return;
@@ -57,10 +58,23 @@ public final class JournalActivity extends Activity {
             finish();
             return;
         }
+        launchUri = journalLaunchUri();
         String browser = findTrustedBrowser();
         bound = browser != null && CustomTabsClient.bindCustomTabsService(this, browser, connection);
         if (bound) handler.postDelayed(this::openBrowser, 2000);
         else openBrowser();
+    }
+
+    @SuppressWarnings("deprecation")
+    private Uri journalLaunchUri() {
+        try {
+            int versionCode = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            return JOURNAL.buildUpon()
+                .appendQueryParameter("androidVersion", Integer.toString(versionCode))
+                .build();
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return JOURNAL;
+        }
     }
 
     private String findTrustedBrowser() {
@@ -87,7 +101,7 @@ public final class JournalActivity extends Activity {
         if (opened || isFinishing()) return;
         handler.removeCallbacksAndMessages(null);
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, JOURNAL));
+            startActivity(new Intent(Intent.ACTION_VIEW, launchUri));
             opened = true;
         } catch (ActivityNotFoundException ignored) {
             Toast.makeText(this, "Для запуска журнала установите браузер.", Toast.LENGTH_LONG).show();
