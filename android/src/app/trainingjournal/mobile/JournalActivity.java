@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -11,12 +13,14 @@ import android.os.Looper;
 import android.widget.Toast;
 
 import androidx.browser.customtabs.CustomTabsClient;
+import androidx.browser.customtabs.CustomTabsService;
 import androidx.browser.customtabs.CustomTabsServiceConnection;
 import androidx.browser.customtabs.CustomTabsSession;
 import androidx.browser.trusted.TrustedWebActivityIntentBuilder;
 
 public final class JournalActivity extends Activity {
     private static final Uri JOURNAL = Uri.parse("https://training-journal-3vk.pages.dev/");
+    private static final String CHROME = "com.android.chrome";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean bound;
     private boolean opened;
@@ -53,10 +57,30 @@ public final class JournalActivity extends Activity {
             finish();
             return;
         }
-        String browser = CustomTabsClient.getPackageName(this, null);
+        String browser = findTrustedBrowser();
         bound = browser != null && CustomTabsClient.bindCustomTabsService(this, browser, connection);
         if (bound) handler.postDelayed(this::openBrowser, 2000);
         else openBrowser();
+    }
+
+    private String findTrustedBrowser() {
+        PackageManager packages = getPackageManager();
+        Intent webPage = new Intent(Intent.ACTION_VIEW, Uri.parse("https://"))
+            .addCategory(Intent.CATEGORY_BROWSABLE);
+        ResolveInfo defaultBrowser = packages.resolveActivity(webPage, PackageManager.MATCH_DEFAULT_ONLY);
+        if (defaultBrowser != null && defaultBrowser.activityInfo != null) {
+            String packageName = defaultBrowser.activityInfo.packageName;
+            if (supportsTrustedActivities(packages, packageName)) return packageName;
+        }
+        // A browser can support Custom Tabs without supporting fullscreen TWAs.
+        return supportsTrustedActivities(packages, CHROME) ? CHROME : null;
+    }
+
+    private static boolean supportsTrustedActivities(PackageManager packages, String browser) {
+        Intent service = new Intent(CustomTabsService.ACTION_CUSTOM_TABS_CONNECTION)
+            .addCategory(CustomTabsService.TRUSTED_WEB_ACTIVITY_CATEGORY)
+            .setPackage(browser);
+        return packages.resolveService(service, 0) != null;
     }
 
     private void openBrowser() {
