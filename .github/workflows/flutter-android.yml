@@ -11,13 +11,17 @@ on:
         description: 'Existing workflow run ID to prepare for manual signing'
         type: string
         required: false
+      signed_release_ref:
+        description: 'Temporary transfer branch for a manually signed first release'
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   test:
-    if: inputs.signing_artifact_run == ''
+    if: inputs.signing_artifact_run == '' && inputs.signed_release_ref == ''
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -142,3 +146,40 @@ jobs:
           gh release create "flutter-signing-$GITHUB_RUN_ID" \
             training-build/unsigned.apk training-build/flutter-update.json \
             --target "$GITHUB_SHA" --draft --title 'Unsigned Flutter build for maintainer signing'
+
+  publish-signed-bootstrap:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && startsWith(inputs.signed_release_ref, 'refs/heads/flutter-release-transfer-')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: training-flutter-public-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.signed_release_ref }}
+          path: transfer
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify and publish the first signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          index=transfer/flutter-update.json
+          version_code=$(jq -er '.versionCode | select(type == "number" and . > 0 and . == floor)' "$index")
+          version_name=$(jq -er '.versionName | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' "$index")
+          apk="transfer/Training-Flutter-$version_code.apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          signer=$("$tools" verify --print-certs "$apk" | awk '/certificate SHA-256 digest/ {print $NF}')
+          test "$signer" = "$(cat flutter/android/release-cert.sha256)"
+          badging=$("${tools%/*}/aapt2" dump badging "$apk")
+          [[ "$badging" == *"name='app.trainingjournal.training_native' versionCode='$version_code' versionName='$version_name'"* ]]
+          if gh release view flutter-android >/dev/null 2>&1; then
+            echo "::error::The initial public release already exists."
+            exit 1
+          fi
+          gh release create flutter-android "$apk" "$index" --target "$(git -C transfer rev-parse HEAD^)" \
+            --title 'Training Journal Flutter для Android' --notes 'Подписанный APK Flutter-версии журнала тренировок.' --latest=false
