@@ -30,21 +30,20 @@ android {
         versionName = flutter.versionName
     }
 
-    signingConfigs {
-        create("trainingRelease") {
-            val keyPath = System.getenv("TRAINING_FLUTTER_KEYSTORE")
-            if (keyPath != null) {
+    val keyPath = System.getenv("TRAINING_FLUTTER_KEYSTORE")
+    if (keyPath != null) {
+        signingConfigs {
+            create("trainingRelease") {
                 storeFile = file(keyPath)
                 storePassword = System.getenv("TRAINING_FLUTTER_KEYSTORE_PASSWORD")
                 keyAlias = "training-flutter"
                 keyPassword = storePassword
             }
         }
-    }
-
-    buildTypes {
-        release {
-            signingConfig = signingConfigs.getByName("trainingRelease")
+        buildTypes {
+            release {
+                signingConfig = signingConfigs.getByName("trainingRelease")
+            }
         }
     }
 }

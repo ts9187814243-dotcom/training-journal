@@ -49,7 +49,23 @@ jobs:
         with:
           flutter-version: '3.38.7'
           cache: true
-      - name: Build and verify signed Android release
+      - name: Build Android release
+        run: |
+          set -euo pipefail
+          version_code=$((100 + GITHUB_RUN_NUMBER))
+          version_name="1.0.$GITHUB_RUN_NUMBER"
+          flutter pub get --enforce-lockfile
+          flutter build apk --release --no-pub --build-number="$version_code" --build-name="$version_name"
+          mkdir -p "$RUNNER_TEMP/training-build"
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/training-build/unsigned.apk"
+          printf '{"versionCode":%s,"versionName":"%s"}\n' "$version_code" "$version_name" > "$RUNNER_TEMP/training-build/flutter-update.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-flutter-unsigned
+          path: ${{ runner.temp }}/training-build/
+          retention-days: 7
+      - name: Sign Android release
+        id: sign
         env:
           KEYSTORE_BASE64: ${{ secrets.TRAINING_FLUTTER_KEYSTORE_B64 }}
           TRAINING_FLUTTER_KEYSTORE_PASSWORD: ${{ secrets.TRAINING_FLUTTER_KEYSTORE_PASSWORD }}
@@ -57,27 +73,30 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$KEYSTORE_BASE64" || -z "$TRAINING_FLUTTER_KEYSTORE_PASSWORD" ]]; then
-            echo "::error::Configure TRAINING_FLUTTER_KEYSTORE_B64 and TRAINING_FLUTTER_KEYSTORE_PASSWORD before publishing."
-            exit 1
+            echo "::warning::The unsigned build is available. Configure the two signing secrets to publish future releases automatically."
+            exit 0
           fi
           umask 077
           trap 'rm -f -- "$TRAINING_FLUTTER_KEYSTORE"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$TRAINING_FLUTTER_KEYSTORE"
-          version_code=$((100 + GITHUB_RUN_NUMBER))
-          version_name="1.0.$GITHUB_RUN_NUMBER"
-          flutter pub get --enforce-lockfile
-          flutter build apk --release --no-pub --build-number="$version_code" --build-name="$version_name"
-          mkdir -p "$RUNNER_TEMP/training-release"
-          apk="$RUNNER_TEMP/training-release/Training-Flutter-$version_code.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "$apk"
+          build="$RUNNER_TEMP/training-build"
+          release="$RUNNER_TEMP/training-release"
+          mkdir -p "$release"
+          cp "$build/flutter-update.json" "$release/"
+          version_code=$(jq -er '.versionCode' "$release/flutter-update.json")
+          apk="$release/Training-Flutter-$version_code.apk"
           apksigner=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "${apksigner%/*}/zipalign" -P 16 -f 4 "$build/unsigned.apk" "$RUNNER_TEMP/aligned.apk"
+          "$apksigner" sign --ks "$TRAINING_FLUTTER_KEYSTORE" --ks-key-alias training-flutter \
+            --ks-pass env:TRAINING_FLUTTER_KEYSTORE_PASSWORD --out "$apk" "$RUNNER_TEMP/aligned.apk"
           signer=$("$apksigner" verify --print-certs "$apk" | awk '/certificate SHA-256 digest/ {print $NF}')
           if [[ "$signer" != "$(cat android/release-cert.sha256)" ]]; then
             echo "::error::The signing certificate does not match the installed app."
             exit 1
           fi
-          printf '{"versionCode":%s,"versionName":"%s"}\n' "$version_code" "$version_name" > "$RUNNER_TEMP/training-release/flutter-update.json"
+          echo 'signed=true' >> "$GITHUB_OUTPUT"
       - name: Publish APK and update index
+        if: steps.sign.outputs.signed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
