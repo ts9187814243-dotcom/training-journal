@@ -6,12 +6,18 @@ on:
   pull_request:
     paths: ['flutter/**', '.github/workflows/flutter-android.yml']
   workflow_dispatch:
+    inputs:
+      signing_artifact_run:
+        description: 'Existing workflow run ID to prepare for manual signing'
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   test:
+    if: inputs.signing_artifact_run == ''
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -114,3 +120,25 @@ jobs:
             gh release create "$tag" "$apk" "$index" --target "$GITHUB_SHA" \
               --title 'Training Journal Flutter для Android' --notes 'Подписанные APK Flutter-версии журнала тренировок.' --latest=false
           fi
+
+  manual-signing-draft:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.signing_artifact_run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: training-flutter-unsigned
+          run-id: ${{ inputs.signing_artifact_run }}
+          github-token: ${{ github.token }}
+          path: training-build
+      - name: Attach the unsigned build to a private draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "flutter-signing-$GITHUB_RUN_ID" \
+            training-build/unsigned.apk training-build/flutter-update.json \
+            --target "$GITHUB_SHA" --draft --title 'Unsigned Flutter build for maintainer signing'
