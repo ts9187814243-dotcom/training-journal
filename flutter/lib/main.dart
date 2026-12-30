@@ -67,6 +67,8 @@ class _JournalScreenState extends State<JournalScreen>
   bool loadingFailed = false;
   bool saving = false;
   int tab = 0;
+  final historySearch = TextEditingController();
+  int? historyDays;
   bool checkingUpdate = false;
   DateTime? checkedAt;
   int? offeredVersion;
@@ -84,6 +86,7 @@ class _JournalScreenState extends State<JournalScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    historySearch.dispose();
     super.dispose();
   }
 
@@ -388,6 +391,7 @@ class _JournalScreenState extends State<JournalScreen>
   }
 
   Widget workoutCard(Workout workout) => Card(
+    key: ObjectKey(workout),
     child: ExpansionTile(
       leading: const Icon(Icons.fitness_center, color: orange),
       title: Text(workout.name),
@@ -405,16 +409,75 @@ class _JournalScreenState extends State<JournalScreen>
     ),
   );
 
-  Widget history(Journal state) => page([
-    Text(
-      'История тренировок',
-      style: Theme.of(context).textTheme.headlineSmall,
-    ),
-    const SizedBox(height: 12),
-    if (state.workouts.isEmpty)
-      const Text('Здесь появятся завершённые тренировки.'),
-    for (final workout in state.workouts) workoutCard(workout),
-  ]);
+  Widget history(Journal state) {
+    String normalize(String text) => text.toLowerCase().replaceAll('ё', 'е');
+    final terms = normalize(
+      historySearch.text.trim(),
+    ).split(RegExp(r'\s+')).where((term) => term.isNotEmpty).toList();
+    final days = historyDays;
+    final now = DateTime.now();
+    // Include today and count calendar dates even across a clock change.
+    final since = days == null
+        ? null
+        : DateTime(now.year, now.month, now.day - days + 1);
+    final matches = state.workouts.where((workout) {
+      if (since != null && workout.date.isBefore(since)) return false;
+      if (terms.isEmpty) return true;
+      final text = normalize(
+        [workout.name, ...workout.sets.map((set) => set.exercise)].join(' '),
+      );
+      return terms.every(text.contains);
+    }).toList();
+
+    return page([
+      Text(
+        'История тренировок',
+        style: Theme.of(context).textTheme.headlineSmall,
+      ),
+      const SizedBox(height: 12),
+      if (state.workouts.isEmpty)
+        const Text('Здесь появятся завершённые тренировки.')
+      else ...[
+        TextField(
+          controller: historySearch,
+          onChanged: (_) => setState(() {}),
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            labelText: 'Название или упражнение',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: historySearch.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Очистить поиск',
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => setState(historySearch.clear),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final (period, caption) in [
+              (null, 'Всё время'),
+              (7, '7 дней'),
+              (30, '30 дней'),
+            ])
+              ChoiceChip(
+                label: Text(caption),
+                selected: days == period,
+                onSelected: (_) => setState(() => historyDays = period),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (matches.isEmpty)
+          const Text('По этому запросу и периоду тренировок нет.'),
+        for (final workout in matches) workoutCard(workout),
+      ],
+    ]);
+  }
 
   Widget progress(Journal state) {
     final sets = state.workouts.expand((workout) => workout.sets);
